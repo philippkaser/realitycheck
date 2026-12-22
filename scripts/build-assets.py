@@ -5,7 +5,11 @@
     python3 scripts/build-assets.py <aframe-enviropacks dir> <ez-tree dir> [job ...]
 
 Both arguments are unpacked npm tarballs (the folder that contains `package/`).
-See CREDITS.md for where every source file comes from and its licence.
+The rocks are one scan at three densities, made with gltfpack from asset/models/rock.glb:
+
+    for s in 0.22:rock0 0.035:rock1 0.0055:rock2; do npx gltfpack -i rock.glb -o ${s#*:}.glb -si ${s%:*} -sa -noq; done
+
+See public/CREDITS.md for where every source file comes from and its licence.
 """
 import sys, os
 from concurrent.futures import ProcessPoolExecutor
@@ -243,7 +247,10 @@ JOBS = {
 }
 
 
-def run(k): f, *a = JOBS[k]; f(*a)
+def run(k):
+    global rng
+    rng = np.random.default_rng(7)  # per job, so the result does not depend on which worker ran what before
+    f, *a = JOBS[k]; f(*a)
 
 
 if __name__ == '__main__':

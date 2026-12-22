@@ -5,6 +5,11 @@ dreamer's list of five ways to tell whether you are awake.
 
 Bun, Vite, React, React Three Fiber, three.js.
 
+![The start of the trail, looking into the sun](docs/trail.jpg)
+![A chair at the end of the pier](docs/pier.jpg)
+
+Both are unedited frames from the game at the High preset.
+
 ## Run it
 
 ```sh
@@ -13,14 +18,14 @@ bun run dev      # http://localhost:5173
 bun run build    # type-check and bundle to dist/
 ```
 
-It needs WebGL 2 and wants a real GPU. Picture quality is under Esc; it guesses a preset on first run and lowers the
-resolution by itself if frames get slow.
+It needs WebGL 2 and wants a real GPU. Picture quality is under Esc. The first run picks a preset from the graphics
+driver's name, and resolution drops by itself if frames get slow.
 
 | Input | Action |
 | --- | --- |
 | W A S D / arrows / left stick / left thumb | walk |
 | Shift / right trigger | hurry |
-| Mouse / right stick / right thumb | look |
+| Mouse / right stick / right thumb | look (drag, if the browser refuses to capture the mouse) |
 | Right button, F / left trigger | look closer |
 | E, click / A / tap | touch |
 | Tab | your list |
@@ -38,7 +43,7 @@ resolution by itself if frames get slow.
   card baked from eight sides at start-up, and cards facing the sun stand in for distant trees in the shadow map
   (`src/gen/tree.ts`, `src/world/Forest.tsx`).
 - **Undergrowth** (grass, reeds, ferns, fallen leaves, twigs, pebbles) is instanced on tiles that wrap around the player in the
-  vertex shader, so it costs no CPU time per frame (`src/world/Undergrowth.tsx`).
+  vertex shader, so the CPU only decides which tiles are on screen (`src/world/Undergrowth.tsx`).
 - **Lake and mirror** render true planar reflections in HDR, with fog applied from the reflection's own depth
   (`src/render/PlanarReflector.ts`).
 - **Film** is AgX tone mapping, a light grade, bloom, lens fall-off and grain (`src/render/FilmEffect.ts`).
@@ -59,4 +64,4 @@ forces a preset. Add `&fixed` to turn off dynamic resolution.
 
 `public/assets` is checked in. To rebuild it, see the header of `scripts/build-assets.py`.
 
-Asset sources and licences are in [CREDITS.md](CREDITS.md).
+Asset sources and licences are in [public/CREDITS.md](public/CREDITS.md), which ships with the build next to the licences of the bundled libraries.

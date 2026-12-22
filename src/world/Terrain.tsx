@@ -91,7 +91,10 @@ export function groundMaterial(world: World) {
           float k = smoothstep(0.17, 0.30, dot(L2.c, vec3(0.6, 0.35, 0.05))) * smoothstep(0.42, 0.66, nB.g * 0.6 + nC.r * 0.45);
           trail.c = mix(trail.c * mix(0.75, 1.1, nC.g), L2.c * 0.85, k); trail.n = mix(trail.n, L2.n, k); }
         Layer moss = pick(mossC, mossN, p / 3.4);
-        moss.c *= vec3(0.62, 0.70, 0.46);
+        moss.c *= vec3(0.62, 0.70, 0.46) * mix(0.7, 1.35, nC.g);
+        { // and a few leaves lying on the moss
+          float k = smoothstep(0.16, 0.27, dot(L1.c, vec3(0.6, 0.35, 0.05))) * smoothstep(0.40, 0.62, nB.b * 0.5 + nC.r * 0.5);
+          moss.c = mix(moss.c, L1.c * 0.9, k); moss.n = mix(moss.n, L1.n, k); }
         Layer rock = pick(rockC, rockN, p / 3.1);
 
         vec4 h = vec4(dot(litter.c, vec3(0.6)), dot(gold.c, vec3(0.5)), dot(trail.c, vec3(1.2)), dot(moss.c, vec3(1.3)));

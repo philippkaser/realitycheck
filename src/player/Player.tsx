@@ -5,7 +5,7 @@ import { audio, type Surface } from '../audio/audio'
 import { clamp, damp, lerp, smoothstep } from '../gen/random'
 import { U } from '../render/shared'
 import { useGame } from '../state'
-import { say } from '../story/director'
+import { say, showList } from '../story/director'
 import { LINES, TRAIL_LINES } from '../story/script'
 import type { World } from '../world/assets'
 import { pick } from '../world/interact'
@@ -220,6 +220,7 @@ export function Player({ world }: { world: World }) {
         if (walker.trail >= t.at && walker.trail < t.at + 0.05 && !said.has(t.line)) {
           said.add(t.line)
           say(LINES[t.line])
+          if (t.line === 'start') showList(9000)
         }
       }
       if (!said.has('chair') && p.z < PIER.z0 - 4 && Math.abs(p.x - PIER.x) < PIER.width / 2) {
@@ -250,7 +251,8 @@ export function Player({ world }: { world: World }) {
       s.vx = s.vz = 0
       walker.exposure = NaN // adapt instantly
     }
-    if (at && at.length >= 2 && at.every(Number.isFinite)) go(at[0], at[1], at[2], at[3])
+    if (at && at.length >= 2 && at.every(Number.isFinite) && !said.has('at')) go(at[0], at[1], at[2], at[3])
+    said.add('at')
     if (import.meta.env.DEV || at) (window as unknown as Record<string, unknown>).__walk = { go, walker, state: useGame, U, trail: s.line, scene, camera }
   }, [])
 

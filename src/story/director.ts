@@ -31,7 +31,15 @@ export function hush() {
 export function complete(check: CheckId) {
   const { checks, set } = useGame.getState()
   if (checks.includes(check)) return
-  set({ checks: [...checks, check], listOpen: true })
+  set({ checks: [...checks, check] })
+  showList(6500)
   audio.chime(checks.length)
-  window.setTimeout(() => useGame.getState().phase !== 'ending' && useGame.getState().set({ listOpen: false }), 6500)
+}
+
+let closing = 0
+/** Hold the notebook up for a while, then put it away. */
+export function showList(ms: number) {
+  clearTimeout(closing)
+  useGame.getState().set({ listOpen: true })
+  closing = window.setTimeout(() => useGame.getState().set({ listOpen: false }), ms)
 }

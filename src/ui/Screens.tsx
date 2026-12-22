@@ -11,7 +11,10 @@ const TOUCH: [string, string][] = [['Left thumb', 'walk'], ['Right thumb', 'look
 export function Screens({ onWalk }: { onWalk: () => void }) {
   const { phase, progress, label, checks } = useGame()
   const go = useRef<HTMLButtonElement>(null)
-  useEffect(() => go.current?.focus({ preventScroll: true }), [phase])
+  useEffect(() => {
+    // Enter should just work, but without drawing a focus ring nobody asked for.
+    if (!matchMedia('(pointer: coarse)').matches) go.current?.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
+  }, [phase])
 
   if (phase === 'walking') return null
   if (phase === 'ending')

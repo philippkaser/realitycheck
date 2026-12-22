@@ -333,7 +333,7 @@ function Switch({ world, mats }: { world: World; mats: Mats }) {
   useEffect(
     () =>
       registerInteractable({
-        at, radius: 0.16, reach: 2.3,
+        at, radius: 0.16, reach: 2.7,
         label: () => (useGame.getState().sunOn ? 'Flip the switch' : 'Flip it back'),
         use: () => {
           const on = !useGame.getState().sunOn

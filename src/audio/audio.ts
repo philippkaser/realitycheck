@@ -2,6 +2,9 @@ import { clamp, lerp } from '../gen/random'
 
 export type Surface = 'leaves' | 'trail' | 'wood' | 'shore'
 
+/** Lifts the quiet synthesised mix to an ordinary listening level; footsteps still peak around half scale. */
+const LEVEL = 2
+
 /** All sound is synthesised: no samples, no licences, nothing to download. */
 class Audio {
   private ctx: AudioContext | null = null
@@ -93,11 +96,11 @@ class Audio {
 
   setVolume(v: number) {
     this.volume = v
-    if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.6)
+    if (this.ctx) this.master.gain.setTargetAtTime(v * LEVEL, this.ctx.currentTime, 0.6)
   }
 
   suspend() {
-    if (this.ctx) this.master.gain.setTargetAtTime(this.volume * 0.18, this.ctx.currentTime, 0.4)
+    if (this.ctx) this.master.gain.setTargetAtTime(this.volume * LEVEL * 0.18, this.ctx.currentTime, 0.4)
   }
   resume() {
     this.setVolume(this.volume)

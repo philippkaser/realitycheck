@@ -17,7 +17,7 @@ ol { list-style: none; padding: 0; }
 @media (pointer: coarse) {
   .for-mouse { display: none !important; }
   .for-touch { display: inline-block !important; }
-  dl.for-touch { display: flex !important; }
+  dl.for-touch, nav.for-touch { display: flex !important; }
 }
 
 .stage { position: fixed; inset: 0; animation: open 3.2s ease-out both; touch-action: none; }
@@ -45,6 +45,10 @@ kbd { font: 700 13px/1 var(--text); padding: 6px 8px 5px; border: 1px solid curr
 .list em { display: block; color: var(--sun); opacity: 0; max-height: 0; transition: opacity 0.8s 1.3s, max-height 0.4s 1s; }
 .list .done span, .ending .done span { background-size: 100% 1px; opacity: 0.72; }
 .list .done em { opacity: 1; max-height: 2em; }
+
+/* tucked under the notch, clear of both thumbs */
+.corner { position: absolute; right: max(10px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); gap: 4px; pointer-events: auto; }
+.corner button { min-width: 60px; min-height: 44px; padding: 0 12px; border: 0; background: none; font-size: 16px; text-shadow: inherit; }
 
 .stick { position: absolute; width: 112px; height: 112px; margin: -56px; border: 1px solid rgb(243 234 216 / 0.4); border-radius: 50%; }
 .stick i { position: absolute; inset: 34px; border-radius: 50%; background: rgb(243 234 216 / 0.45); }

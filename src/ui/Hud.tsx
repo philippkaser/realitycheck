@@ -4,7 +4,7 @@ import { useGame } from '../state'
 import { CHECKS } from '../story/script'
 
 export function Hud() {
-  const { phase, prompt, line, listOpen, checks, seated } = useGame()
+  const { phase, prompt, line, listOpen, checks, seated, set } = useGame()
   if (phase !== 'walking') return null
   return (
     <div className="hud">
@@ -27,6 +27,12 @@ export function Hud() {
           </li>
         ))}
       </ol>
+      {!seated && (
+        <nav className="corner for-touch">
+          <button onClick={() => set({ listOpen: !listOpen })}>List</button>
+          <button onClick={() => set({ phase: 'paused' })}>Pause</button>
+        </nav>
+      )}
       <Stick />
     </div>
   )

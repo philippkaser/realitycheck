@@ -3,6 +3,7 @@ export type QualityName = 'low' | 'medium' | 'high' | 'ultra'
 export type Quality = {
   /** cap on device pixel ratio */
   dpr: number
+  /** samples per pixel in the lake and the mirror; the main view is antialiased over time */
   msaa: number
   shadow: number
   /** redraw the shadow map every n-th frame */

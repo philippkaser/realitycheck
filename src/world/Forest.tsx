@@ -23,12 +23,12 @@ const WIND = /* glsl */ `
 const TREE_PARS = 'attribute vec4 aTree; attribute float aFade, aTint; varying vec4 vTree;'
 /** Dithered cross-fade: aFade > 0 keeps that fraction of pixels, < 0 keeps the complementary set. */
 const FADE = /* glsl */ `
-  { float d_ = ign(gl_FragCoord.xy); if (vTree.y >= 0.0 ? d_ > vTree.y : d_ <= -vTree.y) discard; }
+  { float d_ = tign(gl_FragCoord.xy); if (vTree.y >= 0.0 ? d_ > vTree.y : d_ <= -vTree.y) discard; }
 `
 
 /** Boughs dissolve as the walker pushes through them instead of being sliced open by the near plane. */
 const BRUSH = /* glsl */ `
-  { float e_ = distance(vW, uEye); if (e_ < 0.95 && ign(gl_FragCoord.xy + 17.0) > smoothstep(0.35, 0.95, e_)) discard; }
+  { float e_ = distance(vW, uEye); if (e_ < 0.95 && tign(gl_FragCoord.xy + 17.0) > smoothstep(0.35, 0.95, e_)) discard; }
 `
 
 const barkPatch: PatchOptions = {
@@ -105,8 +105,6 @@ export function Forest({ world }: { world: World }) {
   const forest = useMemo(() => {
     const group = new THREE.Group()
     const { trees } = world.layout
-    const a2c = q.msaa > 0
-    const defines = a2c ? { A2C: 1 } : undefined
     const aniso = (t: THREE.Texture) => ((t.anisotropy = q.anisotropy), t)
 
     const mats = SPECIES.map(({ spec }) => {
@@ -118,7 +116,7 @@ export function Forest({ world }: { world: World }) {
       const lp = leafPatch('leaf', spec.leaf === 'leaf_pine' ? 0.55 : 1.15)
       lp.key += spec.leaf === 'leaf_pine' ? '-pine' : ''
       const map = aniso(world.tex[spec.leaf])
-      const leaf = patch(new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: spec.leaf === 'leaf_pine' ? 0.62 : 0.55, alphaTest: 0.45, alphaToCoverage: a2c }), { ...lp, defines })
+      const leaf = patch(new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: spec.leaf === 'leaf_pine' ? 0.62 : 0.55, alphaTest: 0.45 }), lp)
       return { bark, barkDepth: depthFor(barkPatch, null), leaf, leafDepth: depthFor(lp, map) }
     })
 
@@ -157,7 +155,7 @@ export function Forest({ world }: { world: World }) {
     )
 
     const imp = bakeImpostors(gl, world)
-    const ip = { ...impostorPatch(imp.rows), uniforms: { uAtlasN: { value: imp.normal } }, defines }
+    const ip = { ...impostorPatch(imp.rows), uniforms: { uAtlasN: { value: imp.normal } } }
     const quad = () => {
       const g = new THREE.PlaneGeometry(1, 1)
       g.translate(0, 0.5, 0)
@@ -175,7 +173,7 @@ export function Forest({ world }: { world: World }) {
       g.setAttribute('aFade', fade)
       g.setAttribute('aTint', tint)
       g.setAttribute('aSize', size)
-      const mat = patch(new THREE.MeshStandardMaterial({ map: imp.color, side: THREE.DoubleSide, roughness: 0.8, alphaTest: 0.45, alphaToCoverage: a2c && !sunward }), { ...ip, key: 'impostor' })
+      const mat = patch(new THREE.MeshStandardMaterial({ map: imp.color, side: THREE.DoubleSide, roughness: 0.8, alphaTest: 0.45 }), { ...ip, key: 'impostor' })
       const m = new THREE.InstancedMesh(g, mat, cap)
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       m.frustumCulled = false

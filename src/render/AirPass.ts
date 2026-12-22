@@ -97,7 +97,7 @@ export class AirPass extends Pass {
           vec4 w = uInv * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0);
           vec3 rd = w.xyz / w.w - uEye; float t = length(rd); rd /= t;
           if (sky) t = 1100.0;
-          float noise = ign(gl_FragCoord.xy);
+          float noise = tign(gl_FragCoord.xy);
           vec3 amb = fogAmbient(rd), sun = uSunCol * sunPhase(rd);
 
           float reach = min(t, 78.0), T = 1.0, prev = 0.0; vec3 L = vec3(0.0), p = uEye;

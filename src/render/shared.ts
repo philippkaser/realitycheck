@@ -14,6 +14,8 @@ export const LAYER = { MAIN: 0, DETAIL: 1, SHADOW_ONLY: 2 } as const
 /** Uniform objects shared by reference across every material in the world. */
 export const U = {
   uTime: { value: 0 },
+  /** counts frames; drives noise that the temporal pass averages away */
+  uFrame: { value: 0 },
   uWind: { value: new THREE.Vector3(0.8, 0, 0.35) }, // xz direction * strength
   uGust: { value: 0.5 },
   uEye: { value: new THREE.Vector3() },
@@ -30,7 +32,7 @@ export const U = {
 }
 
 export const COMMON = /* glsl */ `
-uniform float uTime, uGust, uDay;
+uniform float uTime, uFrame, uGust, uDay;
 uniform vec3 uWind, uEye, uSunDir, uSunCol, uSkyCol;
 uniform vec4 uFog;
 uniform highp sampler2D uHeight;
@@ -39,6 +41,8 @@ uniform mat4 uShadowMat;
 const vec2 W0 = vec2(${X0.toFixed(1)}, ${Z0.toFixed(1)});
 vec2 worldUv(vec2 p) { return (p - W0) / ${SIZE.toFixed(1)}; }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+/** The same, but a new pattern every frame. */
+float tign(vec2 p) { return ign(p + 5.588238 * uFrame); }
 float groundAt(vec2 p) {
   vec2 t = clamp((p - W0) / ${CELL.toFixed(4)} - 0.5, vec2(0.0), vec2(${(RES - 1.001).toFixed(3)}));
   ivec2 i = ivec2(t); vec2 f = t - vec2(i);
@@ -167,15 +171,11 @@ function vertexPatch(o: PatchOptions, src: string) {
 const cutout = (size: number) => /* glsl */ `
 { vec2 dx = dFdx(vMapUv) * ${size.toFixed(1)}, dy = dFdy(vMapUv) * ${size.toFixed(1)};
   float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
-  // Close up: a crisp edge. Far away one pixel spans many leaves, so alpha means "how much of it is leaf".
+  // Close up: a crisp edge. Far away one pixel spans many leaves, so alpha means "how much of it is leaf". Either way
+  // the pixel is kept that fraction of the time, and the temporal pass turns "some of the time" into "partly there".
   float a = diffuseColor.a, soft = smoothstep(0.8, 3.0, lod);
-  #ifdef A2C
-    a = mix(clamp((a - 0.45) / max(fwidth(a), 1e-3) + 0.5, 0.0, 1.0), min(a * 1.18, 1.0), soft);
-    if (a < 0.04) discard;
-    diffuseColor.a = a;
-  #else
-    if (a < mix(0.45, 0.12 + 0.62 * ign(gl_FragCoord.xy), soft)) discard;
-  #endif
+  a = mix(clamp((a - 0.45) / max(fwidth(a), 1e-3) + 0.5, 0.0, 1.0), min(a * 1.18, 1.0), soft);
+  if (a <= tign(gl_FragCoord.xy)) discard;
 }
 `
 
@@ -199,13 +199,19 @@ export function patch<T extends THREE.MeshStandardMaterial>(mat: T, o: PatchOpti
         ? ([['#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;']] as Pairs)
         : []),
       ...(o.fReplace ?? []),
-      ['#include <lights_physical_fragment>', `${o.through ?? ''}\n#include <lights_physical_fragment>`],
+      ['#include <lights_physical_fragment>', `${o.through ?? ''}
+        #include <lights_physical_fragment>
+        // A rough surface is full of little shadows at grazing angles; without this everything wears a grey sheen.
+        material.specularF90 = ${o.foliage ? '0.12' : 'mix(1.0, 0.1, smoothstep(0.25, 0.75, material.roughness))'};
+        ${o.foliage ? 'material.specularColor *= 0.6;' : ''}`],
       ['#include <aomap_fragment>', `{
         // Skylight barely reaches the forest floor: attenuate by canopy density, then by baked occlusion.
-        float c_ = texture2D(uSplat, worldUv(vW.xz)).a;
-        float o_ = mix(1.0, 0.42, c_ * vShade) * (${o.ao ?? '1.0'});
+        float c_ = texture2D(uSplat, worldUv(vW.xz)).a * vShade;
+        float b_ = ${o.ao ?? '1.0'};
+        // What does arrive has come down through leaves or up off the litter, so it is warmer and greener than the sky.
+        vec3 o_ = mix(vec3(1.0, 0.97, 0.92), vec3(0.40, 0.385, 0.30), c_) * mix(vec3(b_ * b_), vec3(b_), vec3(0.62, 0.5, 0.42));
         reflectedLight.indirectDiffuse *= o_;
-        reflectedLight.indirectSpecular *= o_ * o_;
+        reflectedLight.indirectSpecular *= o_ * b_ * mix(1.0, 0.4, c_);
       }`],
     ])
   }

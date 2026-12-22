@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset } from 'postprocessing'
+import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass } from 'postprocessing'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { walker } from '../player/Player'
@@ -8,6 +8,7 @@ import { damp, lerp } from '../gen/random'
 import { AirPass } from './AirPass'
 import { FilmEffect } from './FilmEffect'
 import { LAYER, U } from './shared'
+import { TaaPass } from './TaaPass'
 
 const FIXED = new URLSearchParams(location.search).has('fixed')
 
@@ -15,23 +16,24 @@ export function Pipeline() {
   const { gl, scene, camera, size } = useThree()
   const q = quality()
 
-  const { composer, film } = useMemo(() => {
+  const { composer, film, taa } = useMemo(() => {
     camera.layers.enable(LAYER.DETAIL)
     gl.autoClear = false
-    const composer = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType, multisampling: q.msaa })
+    const composer = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType, multisampling: 0 })
     composer.addPass(new RenderPass(scene, camera))
     let sun: THREE.DirectionalLight | null = null
     const light = () => (sun ??= (scene.getObjectByProperty('isDirectionalLight', true) as THREE.DirectionalLight) ?? null)
     composer.addPass(new AirPass(camera as THREE.PerspectiveCamera, light, q.fogSteps, q.ao))
+    const taa = new TaaPass(camera as THREE.PerspectiveCamera)
+    composer.addPass(taa)
     const bloom = new BloomEffect({ blendFunction: BlendFunction.ADD, mipmapBlur: true, luminanceThreshold: 1.1, luminanceSmoothing: 0.6, intensity: 0.42, radius: 0.78 })
     const film = new FilmEffect()
     composer.addPass(new EffectPass(camera, bloom, film))
-    composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })))
-    return { composer, film }
+    return { composer, film, taa }
   }, [gl, scene, camera, q])
   useEffect(() => () => composer.dispose(), [composer])
 
-  const s = useMemo(() => ({ frame: 0, scale: 1, acc: 0, n: 0, calm: 0, w: 0, h: 0, r: 0, fade: 0 }), [])
+  const s = useMemo(() => ({ frame: 0, scale: 1, acc: 0, n: 0, calm: 0, w: 0, h: 0, r: 0, fade: 0, at: new THREE.Vector3() }), [])
   s.w = 0 // force a resize after any re-render
 
   useFrame(() => {
@@ -70,7 +72,12 @@ export function Pipeline() {
     film.set('uT', FIXED ? 0.5 : U.uTime.value % 61)
     film.set('uFade', s.fade < 0.002 ? 0 : s.fade)
     film.set('uDusk', 1 - U.uDay.value)
+    U.uFrame.value = (U.uFrame.value + 1) % 64
+    if (s.at.distanceToSquared(camera.position) > 4) taa.cut()
+    s.at.copy(camera.position)
+    taa.begin()
     composer.render(dt)
+    taa.end()
   }, 1)
   return null
 }

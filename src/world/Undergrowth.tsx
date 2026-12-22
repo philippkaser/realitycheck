@@ -345,9 +345,7 @@ function onScreen(x: number, z: number, tile: number, fx: number, fz: number, ha
 export function Undergrowth({ world }: { world: World }) {
   const q = quality()
   const { group, cull } = useMemo(() => {
-    const a2c = q.msaa > 0
-    const defines = a2c ? { A2C: 1 } : undefined
-    const cut = (map: THREE.Texture, rough = 0.6) => new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: rough, alphaTest: 0.45, alphaToCoverage: a2c })
+    const cut = (map: THREE.Texture, rough = 0.6) => new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: rough, alphaTest: 0.45 })
     const { tex } = world
     for (const n of ['leaf_ash', 'leaf_oak', 'leaf_fallen', 'fern'] as const) tex[n].anisotropy = q.anisotropy
 
@@ -426,7 +424,7 @@ export function Undergrowth({ world }: { world: World }) {
       if (!l.geo.getAttribute('uv')) l.geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(verts * 2), 2))
       if (!l.geo.getAttribute('aBlade')) l.geo.setAttribute('aBlade', new THREE.Float32BufferAttribute(new Float32Array(verts * 3).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
       const po: PatchOptions = {
-        key: `under-${l.key}`, defines, ...l.patch,
+        key: `under-${l.key}`, ...l.patch,
         vPars: PARS, vNormal: '', vBody: '',
         fPars: 'varying vec4 vP; varying float vLow;',
       }

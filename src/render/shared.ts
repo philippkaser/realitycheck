@@ -29,12 +29,14 @@ export const U = {
   uSplat: { value: null as THREE.Texture | null },
   uNoise: { value: null as THREE.Texture | null },
   uShadowMat: { value: new THREE.Matrix4() },
+  /** the square around the walker where relief geometry replaces the plain terrain: x0, z0, x1, z1 */
+  uRelief: { value: new THREE.Vector4() },
 }
 
 export const COMMON = /* glsl */ `
 uniform float uTime, uFrame, uGust, uDay;
 uniform vec3 uWind, uEye, uSunDir, uSunCol, uSkyCol;
-uniform vec4 uFog;
+uniform vec4 uFog, uRelief;
 uniform highp sampler2D uHeight;
 uniform sampler2D uSplat, uGroundN, uNoise;
 uniform mat4 uShadowMat;
@@ -114,6 +116,8 @@ export type PatchOptions = {
 
 const DIRECT = /* glsl */ `
 vec3 gThrough = vec3(0.0);
+/** Extra sun occlusion a material works out for itself, such as relief shading its own hollows. */
+float gSun = 1.0;
 /** Sun occlusion past the edge of the shadow map, where only the canopy map knows about trees. */
 float farSun() {
   vec3 s = (uShadowMat * vec4(vW, 1.0)).xyz;
@@ -126,7 +130,7 @@ float farSun() {
 void RE_Direct_World(const in IncidentLight l, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cn, const in PhysicalMaterial m, inout ReflectedLight r) {
   IncidentLight k = l;
   bool isSun = dot(l.direction, normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)) > 0.9999;
-  if (isSun) k.color *= farSun();
+  if (isSun) k.color *= farSun() * gSun;
   RE_Direct_Physical(k, p, n, v, cn, m, r);
   if (gThrough.r + gThrough.g > 0.0) {
     float back = clamp(0.5 - 0.5 * dot(n, l.direction), 0.0, 1.0);
@@ -196,7 +200,10 @@ export function patch<T extends THREE.MeshStandardMaterial>(mat: T, o: PatchOpti
           ] as Pairs)
         : []),
       ...(o.foliage
-        ? ([['#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;']] as Pairs)
+        ? ([['#include <normal_fragment_begin>', `float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;
+            #ifdef USE_NORMALMAP_TANGENTSPACE
+              mat3 tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv);
+            #endif`]] as Pairs)
         : []),
       ...(o.fReplace ?? []),
       ['#include <lights_physical_fragment>', `${o.through ?? ''}

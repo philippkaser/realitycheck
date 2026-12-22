@@ -1,23 +1,24 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { SPECIES } from '../gen/species'
-import { buildTree, type TreeMesh } from '../gen/tree'
 import { makeNoiseTexture, U } from '../render/shared'
+import { quality } from '../state'
 import { Layout, RES } from './layout'
+import { loadPack, type Pack } from './models'
+import { assemble, type TreeMesh } from './species'
 
-const COLOR = [
-  'litter_c', 'maple_c', 'needles_c', 'moss_c', 'rock_c', 'oakbark_c', 'planks_c', 'birchbark_c', 'pinebark_c',
-  'leaf_aspen', 'leaf_pine', 'leaf_oak', 'leaf_ash', 'leaf_fallen', 'fern', 'sky',
+/** scanned surfaces: `<name>_c` colour (and cut-out), `<name>_n` normal.xy plus one more channel */
+const SCANS = [
+  'litter', 'mossy', 'trail', 'shore', 'trunk_a', 'trunk_b', 'trunk_c', 'fir_bark', 'pine_bark', 'fir_twig', 'pine_twig', 'fern', 'grass', 'herb', 'strand',
+  'rocks1', 'rocks2', 'stump1', 'stump2', 'log1', 'log2', 'roots_a', 'roots_b', 'branches', 'planks', 'siding', 'stonewall', 'chair', 'gilt',
 ] as const
-const DATA = ['litter_n', 'maple_n', 'needles_n', 'moss_n', 'rock_n', 'oakbark_n', 'planks_n', 'birchbark_n', 'pinebark_n'] as const
-export type TexName = (typeof COLOR)[number] | (typeof DATA)[number] | 'sky_gain'
+const PACKS = ['fir', 'pine', 'young', 'small', 'floor', 'stone', 'wood', 'props'] as const
+type Scan = (typeof SCANS)[number]
+export type TexName = `${Scan}_c` | `${Scan}_n` | 'sky' | 'sky_gain'
 
 export type World = {
   layout: Layout
   tex: Record<TexName, THREE.Texture>
-  trees: [TreeMesh, TreeMesh][]
-  /** one scan at three levels of detail */
-  rocks: THREE.BufferGeometry[]
+  packs: Record<(typeof PACKS)[number], Pack>
+  trees: TreeMesh[]
 }
 
 const url = (f: string) => `${import.meta.env.BASE_URL}assets/${f}`
@@ -31,42 +32,38 @@ function dataTexture(data: Uint8Array | Float32Array, float: boolean) {
 }
 
 export async function loadWorld(onProgress: (p: number, label: string) => void): Promise<World> {
-  const total = COLOR.length + DATA.length + 3
+  const q = quality()
+  const total = SCANS.length * 2 + PACKS.length * 3 + 2
   let done = 0
-  const step = () => onProgress((++done / total) * 0.6, 'Developing photographs')
+  const step = (n = 1) => onProgress(((done += n) / total) * 0.8, 'Developing photographs')
 
   const loader = new THREE.TextureLoader()
   const tex = {} as World['tex']
   const load = async (name: TexName, srgb: boolean, ext = 'webp') => {
-    const t = await loader.loadAsync(url(`${name}.${ext}`))
+    let t: THREE.Texture = await loader.loadAsync(url(`${name}.${ext}`))
+    const im = t.image as HTMLImageElement
+    if (q.halve && im.width >= 2048 && !name.includes('twig')) {
+      // small cards: a quarter of the memory, drawn once through a canvas
+      const c = document.createElement('canvas')
+      c.width = im.width / 2
+      c.height = im.height / 2
+      c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height)
+      t = new THREE.CanvasTexture(c)
+    }
     if (srgb) t.colorSpace = THREE.SRGBColorSpace
     t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.anisotropy = q.anisotropy
     t.name = name
     tex[name] = t
     step()
   }
-  const gltf = new GLTFLoader()
-  const rock = async (f: string) => {
-    const scene = (await gltf.loadAsync(url(f))).scene
-    let geo!: THREE.BufferGeometry
-    scene.updateMatrixWorld(true)
-    scene.traverse((o) => {
-      if (o instanceof THREE.Mesh) geo = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld)
-    })
-    // The scan is a hand-sized stone lying in a tilted pose: centre it and normalise to a 1 m radius.
-    geo.computeBoundingBox()
-    const c = geo.boundingBox!.getCenter(new THREE.Vector3())
-    const s = geo.boundingBox!.getSize(new THREE.Vector3())
-    geo.translate(-c.x, -c.y, -c.z)
-    geo.scale(2 / Math.max(s.x, s.y, s.z), 2 / Math.max(s.x, s.y, s.z), 2 / Math.max(s.x, s.y, s.z))
-    geo.computeVertexNormals()
-    step()
-    return geo
-  }
-
-  const [rocks] = await Promise.all([
-    Promise.all(['rock0.glb', 'rock1.glb', 'rock2.glb'].map(rock)),
-    ...COLOR.map((n) => load(n, true)), ...DATA.map((n) => load(n, false)), load('sky_gain', false, 'png'),
+  const packs = {} as World['packs']
+  await Promise.all([
+    ...SCANS.flatMap((n) => [load(`${n}_c`, true), load(`${n}_n`, false)]), load('sky', true), load('sky_gain', false, 'png'),
+    ...PACKS.map(async (n) => {
+      packs[n] = await loadPack(url(`${n}.bin`))
+      step(3)
+    }),
   ])
   for (const n of ['sky', 'sky_gain'] as const) {
     tex[n].minFilter = THREE.LinearFilter
@@ -74,17 +71,11 @@ export async function loadWorld(onProgress: (p: number, label: string) => void):
     tex[n].wrapT = THREE.ClampToEdgeWrapping
   }
 
+  const trees = assemble(packs)
   const layout = new Layout()
   let k = 0
   for (const _ of layout.build()) {
-    onProgress(0.6 + Math.min(++k / 11, 1) * 0.2, 'Raising the ground')
-    await nextFrame()
-  }
-
-  const trees: World['trees'] = []
-  for (const [i, s] of SPECIES.entries()) {
-    trees.push([buildTree(s.spec, s.seed, 0), buildTree(s.spec, s.seed, 1)])
-    onProgress(0.8 + (i / SPECIES.length) * 0.2, 'Growing trees')
+    onProgress(0.8 + Math.min(++k / 12, 1) * 0.2, 'Raising the ground')
     await nextFrame()
   }
 
@@ -93,5 +84,5 @@ export async function loadWorld(onProgress: (p: number, label: string) => void):
   U.uGroundN.value = dataTexture(layout.normal, false)
   U.uNoise.value = makeNoiseTexture()
   onProgress(1, 'Ready')
-  return { layout, tex, trees, rocks }
+  return { layout, tex, packs, trees }
 }

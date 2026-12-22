@@ -22,12 +22,12 @@ export class FilmEffect extends Effect {
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
         vec2 d = (uv - 0.5) * vec2(min(aspect, 1.6), 1.0);
         float r2 = dot(d, d);
-        vec3 c = inputColor.rgb * uExposure * mix(1.0, 0.62, smoothstep(0.08, 0.95, r2));
+        vec3 c = inputColor.rgb * uExposure * mix(1.0, 0.7, smoothstep(0.08, 0.95, r2));
         c = agx(c);
         // Print: a firmer toe, warm lights over cool shadows.
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = pow(max(c, 0.0), vec3(1.24)) * 1.075;
-        c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, mix(1.24, 1.05, uDusk));
+        c = pow(max(c, 0.0), vec3(1.13)) * 1.06;
+        c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, mix(1.12, 1.0, uDusk));
         c += mix(vec3(-0.004, 0.001, 0.008), vec3(0.012, 0.004, -0.010), smoothstep(0.15, 0.75, l));
         c = agxOut(c);
         float g = grain(gl_FragCoord.xy + fract(uT) * 971.0) + grain(gl_FragCoord.yx * 1.37 + fract(uT * 1.7) * 613.0) - 1.0;

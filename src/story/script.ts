@@ -24,13 +24,13 @@ export const LINES = {
   signAgain: 'That is not what it said.',
   clockFirst: 'Somebody nailed a clock to a pine.',
   clockAgain: 'You only looked away for a second.',
-  mirrorFirst: 'The birches are in it. The path is in it.',
+  mirrorFirst: 'The trees are in it. The path is in it.',
   mirrorAgain: 'You are not.',
   switchFirst: 'A light switch, wired to nothing.',
   switchOff: 'Oh.',
   switchOn: 'There it is again.',
   shadow: 'You have not cast a shadow all morning.',
-  leaves: 'The leaves keep falling and the trees never get any barer.',
+  sun: 'The sun has been coming up since you set out. It is not getting anywhere.',
   lake: 'Every detail is right. That was always the strange part.',
   chair: 'One chair. It has been waiting.',
 } as const
@@ -38,7 +38,7 @@ export const LINES = {
 /** Lines spoken when the walker reaches a point along the trail (0..1), once each. */
 export const TRAIL_LINES: { at: number; line: keyof typeof LINES }[] = [
   { at: 0.05, line: 'start' },
-  { at: 0.4, line: 'leaves' },
+  { at: 0.4, line: 'sun' },
   { at: 0.79, line: 'shadow' },
   { at: 0.94, line: 'lake' },
 ]

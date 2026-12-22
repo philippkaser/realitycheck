@@ -11,7 +11,7 @@ import { loadWorld, type World } from './world/assets'
 import { Forest } from './world/Forest'
 import { Lake, Ridges } from './world/Lake'
 import { Props } from './world/Props'
-import { Rocks } from './world/Rocks'
+import { Things } from './world/Things'
 import { Sky } from './world/Sky'
 import { Terrain } from './world/Terrain'
 import { Undergrowth } from './world/Undergrowth'
@@ -103,7 +103,7 @@ export function App() {
             <Sky world={world} />
             <Terrain world={world} />
             <Forest world={world} />
-            <Rocks world={world} />
+            <Things world={world} />
             <Undergrowth world={world} />
             <Lake />
             <Ridges />

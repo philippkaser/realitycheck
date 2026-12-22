@@ -11,7 +11,6 @@ import { LINES, SIGN_FACES } from '../story/script'
 import type { World } from './assets'
 import { registerInteractable } from './interact'
 import { CABIN, PIER, SPOTS } from './layout'
-import { mossy } from './Rocks'
 import { board, jitter, merge, pole, textTexture } from './wood'
 
 const plainAO: PatchOptions = { key: 'prop', ao: '1.0' }
@@ -34,13 +33,18 @@ function useMaterials(world: World) {
     return {
       grey: wood('grey', 'vec3(0.62, 0.60, 0.58)', 0.25),
       warm: wood('warm', 'vec3(0.62, 0.50, 0.40)'),
-      siding: wood('siding', 'vec3(0.40, 0.32, 0.27)', 0.2),
+      siding: patch(std({ map: world.tex.siding_c, normalMap: world.tex.siding_n }), { ...woodPatch('siding', 'vec3(0.62, 0.58, 0.54)', 0.25), packed: true }),
+      gilt: patch(std({ map: world.tex.gilt_c, normalMap: world.tex.gilt_n, metalness: 0.75 }), { ...plainAO, key: 'gilt', packed: true }),
+      paint: patch(std({ map: world.tex.chair_c, normalMap: world.tex.chair_n }), { ...plainAO, key: 'paint', packed: true }),
       dark: wood('dark', 'vec3(0.20, 0.17, 0.15)', 0.55),
       metal: patch(std({ color: 0x2a2723, metalness: 0.85, roughness: 0.48 }), plainAO),
       brass: patch(std({ color: 0x8a6a34, metalness: 1, roughness: 0.34 }), plainAO),
       enamel: patch(std({ color: 0xcfc6ae, roughness: 0.32 }), plainAO),
       black: patch(std({ color: 0x0b0a09, roughness: 0.5 }), plainAO),
-      stone: patch(std({}), mossy(world, { key: 'chimney', base: 'rock', scale: 1.1, moss: 0.4 })),
+      stone: patch(std({ map: world.tex.stonewall_c }), {
+        key: 'chimney', vPars: 'varying vec3 vN3, vP3;', vBody: 'vN3 = normal; vP3 = position;', fPars: 'varying vec3 vN3, vP3;', ao: '0.9',
+        fReplace: [['#include <map_fragment>', '{ vec3 k = pow(abs(normalize(vN3)), vec3(5.0)); k /= k.x + k.y + k.z; vec3 p = vP3 / 1.6; diffuseColor.rgb = texture2D(map, p.zy).rgb * k.x + texture2D(map, p.xz).rgb * k.y + texture2D(map, p.xy).rgb * k.z; }']],
+      }),
     }
   }, [world])
 }
@@ -152,7 +156,7 @@ function Clock({ world, mats }: { world: World; mats: Mats }) {
     const y = world.layout.heightAt(x, z)
     const group = new THREE.Group()
     // Hung on the trail side of the pine, facing the walker coming from the trailhead.
-    group.position.set(x - 0.03, y + 1.86, z + 1.05)
+    group.position.set(x + 0.02, y + 1.78, z + 0.965)
     group.rotation.set(-0.03, -0.12, 0.05)
     const R = 0.2
     const rim = new THREE.LatheGeometry([[0, -0.07], [R + 0.012, -0.07], [R + 0.03, -0.05], [R + 0.032, 0.0], [R + 0.022, 0.022], [R + 0.004, 0.026], [R - 0.006, 0.012], [R - 0.008, -0.01]].map(([a, b]) => new THREE.Vector2(a, b)), 64)
@@ -213,7 +217,7 @@ function Clock({ world, mats }: { world: World; mats: Mats }) {
     const glass = new THREE.Mesh(new THREE.SphereGeometry(0.62, 40, 12, 0, 6.283, 0, 0.322).rotateX(Math.PI / 2).translate(0, 0, -0.575), new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.09, roughness: 0.05, color: 0xffffff, envMapIntensity: 2.2 }))
     group.add(glass)
     // hanger nailed into the bark
-    group.add(mesh(board(0.05, 0.05, 0.62, { at: [0, 0.02, -0.38] }), mats.grey))
+    group.add(mesh(board(0.05, 0.05, 0.2, { at: [0, 0.02, -0.16] }), mats.grey))
     return { group, hands, at: group.position.clone() }
   }, [world, mats])
 
@@ -247,13 +251,13 @@ function Mirror({ world, mats }: { world: World; mats: Mats }) {
     const group = new THREE.Group()
     group.position.set(x, world.layout.heightAt(x, z) - 0.02, z)
     group.rotation.set(-0.13, SPOTS.mirror.yaw, 0.02, 'YXZ')
-    const W = 0.74
-    const H = 1.78
-    const f = 0.1
-    group.add(mesh(merge([
-      board(f, H + f, 0.055, { at: [-W / 2 - f / 2 + 0.012, H / 2 + f / 2, 0], bevel: 0.014 }), board(f, H + f, 0.055, { at: [W / 2 + f / 2 - 0.012, H / 2 + f / 2, 0], bevel: 0.014 }),
-      board(W + f * 2, f, 0.06, { at: [0, H + f, 0.002], bevel: 0.016 }), board(W + f * 2, f, 0.06, { at: [0, f / 2, 0.002], bevel: 0.016 }), board(W, H, 0.012, { at: [0, H / 2 + f / 2, -0.024] }),
-    ]), mats.dark))
+    // A hall mirror, scanned, gilt gone dull; enlarged until you could step into it.
+    const K = 2.3
+    const W = 0.438 * K
+    const H = 0.714 * K
+    const frame = mesh(world.packs.props.mirror_frame, mats.gilt)
+    frame.scale.setScalar(K)
+    group.add(frame)
     const reflector = new PlanarReflector(q.msaa ? 4 : 0)
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...U, ...reflector.uniforms },
@@ -265,15 +269,25 @@ function Mirror({ world, mats }: { world: World; mats: Mats }) {
           float n = texture2D(uNoise, vUv * vec2(1.0, 2.4) * 1.3).r, f = texture2D(uNoise, vUv * vec2(3.0, 7.0)).g;
           vec3 c = mirrored(m.xy / m.w + (vec2(n, f) - 0.5) * 0.0035, vW) * vec3(0.86, 0.89, 0.86);
           // foxing: old silvering failing from the edges in
-          vec2 e = min(vUv, 1.0 - vUv) * vec2(0.74, 1.78);
+          vec2 e = min(vUv, 1.0 - vUv) * vec2(1.0, 1.64);
           float edge = smoothstep(0.13, 0.0, min(e.x, e.y) + (n - 0.5) * 0.16);
           float spots = smoothstep(0.80, 0.9, f + edge * 0.35) * smoothstep(0.4, 0.8, n + edge);
           c = mix(c, uSkyCol * vec3(0.10, 0.085, 0.06), clamp(edge * 0.65 + spots * 0.7, 0.0, 0.92));
           gl_FragColor = vec4(c, 1.0);
         }`,
     })
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat)
-    glass.position.set(0, H / 2 + f / 2, 0.004)
+    const pane = world.packs.props.mirror_glass.clone()
+    const at_ = pane.getAttribute('position')
+    const flat = new Float32Array(at_.count * 2)
+    for (let i = 0; i < at_.count; i++) {
+      flat[i * 2] = (at_.getX(i) * K) / W + 0.5
+      flat[i * 2 + 1] = ((at_.getY(i) - 0.025) * K) / H
+      at_.setXYZ(i, at_.getX(i), at_.getY(i) - 0.382, 0) // hinge it on its own centre: that point defines the plane
+    }
+    pane.setAttribute('uv', new THREE.BufferAttribute(flat, 2))
+    const glass = new THREE.Mesh(pane, mat)
+    glass.scale.setScalar(K)
+    glass.position.set(0, 0.382 * K, 0.0235 * K)
     group.add(glass)
     group.updateMatrixWorld(true)
     glass.getWorldPosition(reflector.origin)
@@ -403,16 +417,9 @@ function PierAndCabin({ world, mats }: { world: World; mats: Mats }) {
     group.add(mesh(merge(deck), mats.grey), mesh(merge(posts), mats.dark))
 
     // --- the chair, facing the sun
-    const chair: THREE.BufferGeometry[] = []
-    for (const sx of [-0.2, 0.2]) {
-      chair.push(board(0.04, 0.45, 0.04, { at: [sx, 0.225, -0.19] }), board(0.04, 0.95, 0.04, { at: [sx, 0.47, 0.2], rot: [0.09, 0, 0] }), board(0.026, 0.026, 0.38, { at: [sx, 0.17, 0] }), board(0.026, 0.055, 0.38, { at: [sx, 0.41, 0] }))
-    }
-    chair.push(board(0.38, 0.055, 0.026, { at: [0, 0.41, -0.19] }), board(0.38, 0.026, 0.026, { at: [0, 0.23, -0.19] }))
-    for (let i = 0; i < 5; i++) chair.push(board(0.45, 0.02, 0.082, { at: [0, 0.45, -0.18 + i * 0.09] }))
-    for (const [i, y] of [0.62, 0.74, 0.87].entries()) chair.push(board(0.4, 0.075, 0.018, { at: [0, y, 0.205 + i * 0.013], rot: [0.09, 0, 0] }))
-    const c = mesh(merge(chair), mats.warm)
+    const c = mesh(world.packs.props.chair, mats.paint)
     c.position.set(SPOTS.chair.x, PIER.y, SPOTS.chair.z)
-    c.rotation.y = -0.2
+    c.rotation.y = Math.PI - 0.2
     group.add(c)
 
     // --- cabin

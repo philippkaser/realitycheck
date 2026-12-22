@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { SPECIES } from '../gen/species'
+import { SPECIES } from './species'
 import { COMMON, U } from '../render/shared'
-import type { World } from './assets'
+import type { TexName, World } from './assets'
 
 export const VIEWS = 8
-const CW = 192
-const CH = 384
+const CW = 256
+const CH = 512
 
 export type Impostors = { color: THREE.Texture; normal: THREE.Texture; size: { w: number; h: number }[]; rows: number }
 
@@ -18,24 +18,25 @@ export function bakeImpostors(gl: THREE.WebGLRenderer, world: World): Impostors 
     return rt
   }
   const targets = [make(), make()]
-  const mat = (map: THREE.Texture, nrm: THREE.Texture | null, leaf: boolean) =>
+  const mat = (map: TexName, leaf: boolean, bark?: TexName) =>
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      uniforms: { ...U, map: { value: map }, nrm: { value: nrm }, uMode: mode },
+      uniforms: { ...U, map: { value: world.tex[map] }, bark: { value: world.tex[bark ?? map] }, uMode: mode },
       vertexShader: /* glsl */ `
-        attribute vec4 aTree; varying vec2 vUv; varying vec3 vN; varying float vAO;
-        void main() { vUv = uv; vN = normalMatrix * normal; vAO = aTree.z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        attribute vec4 aTree; varying vec2 vUv; varying vec3 vN, vL; varying vec2 vA;
+        void main() { vUv = uv; vL = position; vN = normalMatrix * normal; vA = aTree.zw; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
         ${COMMON}
-        uniform sampler2D map; uniform float uMode; varying vec2 vUv; varying vec3 vN; varying float vAO;
+        uniform sampler2D map, bark; uniform float uMode; varying vec2 vUv; varying vec3 vN, vL; varying vec2 vA;
         void main() {
           vec4 c = texture2D(map, vUv);
+          ${bark ? 'c.rgb = mix(c.rgb, texture2D(bark, vL.xy * vec2(1.4, 0.7)).rgb, vA.y);' : ''}
           if (${leaf ? 'c.a < 0.35' : 'false'}) discard;
           vec3 n = normalize(vN) ${leaf ? '' : '* (gl_FrontFacing ? 1.0 : -1.0)'};
           if (n.z < 0.0) n.z = 0.05;
           n = normalize(n);
           // colour is stored in sqrt space to keep the dark greens out of 8-bit trouble
-          gl_FragColor = uMode < 0.5 ? vec4(sqrt(c.rgb), 1.0) : vec4(n.xy * 0.5 + 0.5, vAO, ${leaf ? '1.0' : '0.0'});
+          gl_FragColor = uMode < 0.5 ? vec4(sqrt(c.rgb), 1.0) : vec4(n.xy * 0.5 + 0.5, vA.x, ${leaf ? '1.0' : '0.0'});
         }`,
     })
   const mode = { value: 0 }
@@ -48,27 +49,26 @@ export function bakeImpostors(gl: THREE.WebGLRenderer, world: World): Impostors 
   // Fill with typical foliage colours first so mip levels never bleed towards black.
   for (const [i, rt] of targets.entries()) {
     gl.setRenderTarget(rt)
-    gl.setClearColor(i ? new THREE.Color(0.5, 0.5, 0.6) : new THREE.Color(0.35, 0.28, 0.15), 0)
+    gl.setClearColor(i ? new THREE.Color(0.5, 0.5, 0.6) : new THREE.Color(0.24, 0.27, 0.15), 0)
     gl.clear()
   }
   const junk: { dispose(): void }[] = []
-  world.trees.forEach(([full], row) => {
-    const { spec } = SPECIES[row]
-    const h = full.height * 1.03
-    const w = Math.max(full.spread * 2.04, 2.5)
+  world.trees.forEach((tree, row) => {
+    const spec = SPECIES[row]
+    const { wood, trunk, leaf } = tree.lods[1]
+    const h = tree.height * 1.03
+    const w = Math.max(tree.spread * 2.04, 1.5)
     size.push({ w, h })
     cam.left = -w / 2
     cam.right = w / 2
     cam.top = h
     cam.bottom = 0
     cam.updateProjectionMatrix()
-    const mats = [mat(world.tex[`${spec.bark}_c`], null, false)]
+    const mats = [mat(spec.bark, false)]
     scene.clear()
-    scene.add(new THREE.Mesh(full.bark, mats[0]))
-    if (full.leaves && spec.leaf) {
-      mats.push(mat(world.tex[spec.leaf], null, true))
-      scene.add(new THREE.Mesh(full.leaves, mats[1]))
-    }
+    scene.add(new THREE.Mesh(wood, mats[0]))
+    if (trunk && spec.trunk) scene.add(new THREE.Mesh(trunk, (mats[mats.length] = mat(spec.trunk, false, spec.bark))))
+    if (leaf && spec.twig) scene.add(new THREE.Mesh(leaf, (mats[mats.length] = mat(spec.twig, true))))
     junk.push(...mats)
     for (let view = 0; view < VIEWS; view++) {
       const a = (view / VIEWS) * Math.PI * 2

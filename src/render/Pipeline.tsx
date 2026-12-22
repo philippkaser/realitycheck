@@ -7,6 +7,7 @@ import { quality, useGame } from '../state'
 import { damp, lerp } from '../gen/random'
 import { AirPass } from './AirPass'
 import { FilmEffect } from './FilmEffect'
+import { governor } from './quality'
 import { LAYER, U } from './shared'
 import { TaaPass } from './TaaPass'
 
@@ -31,7 +32,10 @@ export function Pipeline() {
     composer.addPass(new EffectPass(camera, bloom, film))
     return { composer, film, taa }
   }, [gl, scene, camera, q])
-  useEffect(() => () => composer.dispose(), [composer])
+  useEffect(() => () => {
+    composer.dispose()
+    governor.detail = 1
+  }, [composer])
 
   const s = useMemo(() => ({ frame: 0, scale: 1, acc: 0, n: 0, calm: 0, w: 0, h: 0, r: 0, fade: 0, at: new THREE.Vector3() }), [])
   s.w = 0 // force a resize after any re-render
@@ -43,17 +47,20 @@ export function Pipeline() {
   }, -20)
 
   useFrame((_, dt) => {
-    // Dynamic resolution: trade pixels for smoothness, slowly and with hysteresis.
+    // Trade detail for smoothness, slowly and with hysteresis.
     if (!FIXED && document.visibilityState === 'visible' && dt < 0.25) {
       s.acc += dt
       if (++s.n >= 45) {
         const ms = (s.acc / s.n) * 1000
         s.acc = s.n = 0
-        if (ms > 20.5 && s.scale > 0.55) {
-          s.scale = Math.max(0.55, s.scale * (ms > 30 ? 0.82 : 0.92))
+        if (ms > 20.5) {
+          // Fewer pixels first. If that is not enough the triangles are the trouble, so pull the detail in too.
+          if (s.scale > 0.72 || governor.detail <= 0.5) s.scale = Math.max(0.55, s.scale * (ms > 30 ? 0.82 : 0.92))
+          else governor.detail = Math.max(0.5, governor.detail * 0.85)
           s.calm = 0
-        } else if (ms < 17.2 && s.scale < 1 && ++s.calm > 5) {
-          s.scale = Math.min(1, s.scale * 1.06)
+        } else if (ms < 17.2 && (s.scale < 1 || governor.detail < 1) && ++s.calm > 5) {
+          if (governor.detail < 1) governor.detail = Math.min(1, governor.detail * 1.08)
+          else s.scale = Math.min(1, s.scale * 1.06)
           s.calm = 2
         }
       }
@@ -68,7 +75,7 @@ export function Pipeline() {
     }
     const { phase } = useGame.getState()
     s.fade = lerp(s.fade, phase === 'ending' ? 1 : 0, damp(phase === 'ending' ? 0.55 : 5, dt))
-    film.set('uExposure', 1.0 * walker.exposure)
+    film.set('uExposure', 1.15 * walker.exposure)
     film.set('uT', FIXED ? 0.5 : U.uTime.value % 61)
     film.set('uFade', s.fade < 0.002 ? 0 : s.fade)
     film.set('uDusk', 1 - U.uDay.value)

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { LAYER } from './shared'
+import { LAYER, U } from './shared'
 
 const camPos = new THREE.Vector3()
 const view = new THREE.Vector3()
@@ -80,11 +80,15 @@ export class PlanarReflector {
     const prev = gl.getRenderTarget()
     const vis = hide.visible
     hide.visible = false
+    // the relief around the walker is a detail this camera skips, so the plain ground has to close over it
+    const relief = U.uRelief.value.clone()
+    U.uRelief.value.set(0, 0, 0, 0)
     gl.setRenderTarget(this.target)
     gl.clear()
     gl.render(scene, c)
     gl.setRenderTarget(prev)
     hide.visible = vis
+    U.uRelief.value.copy(relief)
     return true
   }
 

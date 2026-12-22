@@ -10,7 +10,7 @@ import { FADE, makeScans, type Part } from './scans'
 import { SPECIES, type TreeLod } from './species'
 
 const impostorPatch = (rows: number): PatchOptions => ({
-  key: 'impostor', cutout: 256, foliage: true,
+  key: 'impostor', cutout: 'coverage', foliage: true,
   vPars: /* glsl */ `attribute float aRow, aFade, aTint; attribute vec2 aSize; varying vec4 vTree; varying vec3 vRight; varying vec3 vFront;`,
   vNormal: '',
   vBody: /* glsl */ `

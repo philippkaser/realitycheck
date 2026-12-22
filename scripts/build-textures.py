@@ -72,6 +72,11 @@ def sky(_):
     ldr = Image.open(f'{G}/winter_lake_01.jpg').convert('RGB')
     lo = (np.asarray(ldr.resize((2048, 1024), Image.BOX)) / 255.) ** 2.2
     up = np.asarray(ldr.crop((0, 0, 8192, 2048)).resize((6144, 1536), Image.LANCZOS)) / 255.
+    # The photograph was taken in a town: tower blocks and street trees fill its lowest eight degrees. Continue the sky down instead.
+    y0 = 1392; n = len(up) - y0; low = up[y0 - n:y0][::-1].copy(); t = np.linspace(0, 1, n)[:, None, None]
+    wide = lambda sx: nd.gaussian_filter(low, (34, sx, 0), mode=('nearest', 'wrap', 'nearest'))
+    ext = wide(70) * (1 - t) + wide(260) * t; k = np.clip(np.arange(-24, n) / 24. + 1, 0, 1)[:, None, None]
+    up[y0 - 24:] = up[y0 - 24:] * (1 - k) + np.concatenate([np.repeat(ext[:1], 24, 0), ext]) * k
     r = save('sky', up, 90)
     # gain map: sqrt-encoded HDR/LDR ratio, range 0..16
     g = hdr[:512] / np.maximum(lo[:512], .02)

@@ -28,7 +28,7 @@ const guess = (): QualityName => {
   const info = gl?.getExtension('WEBGL_debug_renderer_info')
   const name = String(gl?.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '')
   gl?.getExtension('WEBGL_lose_context')?.loseContext()
-  if (/RTX|GTX 1[06-9]|RX [5-9]\d{3}|Radeon Pro|Arc\W|Apple M\d/i.test(name)) return 'high'
+  if (/RTX|RX [6-9]\d{3}|Apple M(1 (Pro|Max|Ultra)|[2-9])/i.test(name)) return 'high'
   if (/SwiftShader|llvmpipe|HD Graphics|UHD/i.test(name)) return 'low'
   return 'medium'
 }

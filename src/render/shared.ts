@@ -110,8 +110,8 @@ export type PatchOptions = {
   packed?: boolean
   /** use smooth, unflipped normals on both faces */
   foliage?: boolean
-  /** alpha cut-out with mip-corrected coverage; value = texture width */
-  cutout?: number
+  /** alpha cut-out with mip-corrected coverage; value = texture width, or 'coverage' where alpha already is just that */
+  cutout?: number | 'coverage'
 }
 
 const DIRECT = /* glsl */ `
@@ -172,7 +172,7 @@ function vertexPatch(o: PatchOptions, src: string) {
   ])
 }
 
-const cutout = (size: number) => /* glsl */ `
+const cutout = (size: number | 'coverage') => size === 'coverage' ? 'if (diffuseColor.a <= tign(gl_FragCoord.xy)) discard;' : /* glsl */ `
 { vec2 dx = dFdx(vMapUv) * ${size.toFixed(1)}, dy = dFdy(vMapUv) * ${size.toFixed(1)};
   float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
   // Close up: a crisp edge. Far away one pixel spans many leaves, so alpha means "how much of it is leaf". Either way
@@ -235,6 +235,9 @@ export function depthFor(o: PatchOptions, map: THREE.Texture | null) {
       ['#include <common>', `#include <common>\n${COMMON}\nvarying float vShade;\n${o.vPars ?? ''}`],
       ['#include <begin_vertex>', `#include <begin_vertex>\nvec3 objectNormal = normal;\n${o.vNormal ?? ''}\n${o.vBody ?? ''}`],
     ])
+    // The sun's view is not averaged over time, so its dither stands still; the shadow filter smooths it.
+    if (o.cutout === 'coverage')
+      s.fragmentShader = swap(s.fragmentShader, [['#include <alphatest_fragment>', 'if (diffuseColor.a <= fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard;']])
   }
   m.customProgramCacheKey = () => `depth-${o.key}`
   return m

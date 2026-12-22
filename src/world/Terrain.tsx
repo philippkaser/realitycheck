@@ -117,7 +117,8 @@ export function groundMaterial(world: World, ring?: { at: THREE.Vector4; inner: 
         vec4 b_ = blend(s, y_, nB, nC, h);
         float rim = uRelief.z > uRelief.x ? 1.0 - smoothstep(0.78, 0.98, d_ / ((uRelief.z - uRelief.x) * 0.5)) : 1.0;
         y_ += dot(b_, h * RISE) * rim;
-        y_ -= 0.03 * step(0.995, max(abs(g_.x), abs(g_.y)) / uRing.w) * step(uRelief.z, uRing.x + (uRing.w + 3.0) * uRing.z);
+        // the last row rises a little over the plain terrain: a dip would let low sight lines slip under its edge
+        y_ += 0.03 * step(0.995, max(abs(g_.x), abs(g_.y)) / uRing.w) * step(uRelief.z, uRing.x + (uRing.w + 3.0) * uRing.z);
         vec2 gn = textureLod(uGroundN, wuv, 0.0).xy * 2.0 - 1.0;
         transformed = vec3(w_.x, y_, w_.y); objectNormal = vec3(gn.x, sqrt(max(0.05, 1.0 - dot(gn, gn))), gn.y); }`
       : '',

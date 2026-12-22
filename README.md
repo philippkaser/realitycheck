@@ -19,7 +19,7 @@ bun run build    # type-check and bundle to dist/
 ```
 
 It needs WebGL 2 and wants a real GPU. Picture quality is under Esc. The first run picks a preset from the graphics
-driver's name, and resolution drops by itself if frames get slow.
+driver's name; resolution, then model detail, drop by themselves if frames get slow. The scans make it a 55 MB download.
 
 | Input | Action |
 | --- | --- |

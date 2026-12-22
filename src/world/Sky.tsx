@@ -13,8 +13,7 @@ varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir);
   float e = max(asin(clamp(d.y, -1.0, 1.0)) * 57.29578, 0.0);
-  // The photographed sun sits at 11.6 degrees and there is a city on the horizon. Stretch the lower sky
-  // so the sun rises to our light's elevation and the skyline drops out of frame.
+  // The photographed sun sits at 11.6 degrees. Stretch the lower sky so it rises to our light's elevation.
   float es = 2.9 + 87.1 * pow(e / 90.0, 1.583);
   vec2 uv = vec2(fract(0.6025 + (atan(d.x, -d.z) - ${SUN_AZIMUTH.toFixed(4)}) / 6.2831853), es / 90.0);
   vec3 gain = texture2D(uGain, uv).rgb;

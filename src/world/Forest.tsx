@@ -72,7 +72,7 @@ export function Forest({ world }: { world: World }) {
       }
       return {
         lods: lods.map((l, i) => parts(l, i === 0)),
-        until: s.needles ? [5.5, 22, 46] : s.pack === 'pine' ? [9, 26, 62] : [11, 30, 66],
+        until: s.needles ? [5.5, 20, 46] : s.pack === 'pine' ? [9, 22, 62] : [11, 26, 66],
         shadow: { parts: parts(lods[2], false), to: 36 },
         radius: height / 2,
       }

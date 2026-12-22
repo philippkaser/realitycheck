@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 DIR = sys.argv[1]
 API = 'https://api.polyhaven.com/files/'
-BLEND = 'fir_tree_01 pine_tree_01 fir_sapling_medium fir_sapling pine_sapling_small fern_02 grass_medium_01 shrub_04 moss_01'.split()
+BLEND = 'fir_tree_01 pine_tree_01 fir_sapling_medium fir_sapling fern_02 grass_medium_01 shrub_04 moss_01'.split()
 GLTF = dict.fromkeys('rock_moss_set_01 rock_moss_set_02 tree_stump_01 tree_stump_02 dead_tree_trunk dead_tree_trunk_02 dry_branches_medium_01 pine_roots'.split(), '2k') | dict.fromkeys(['painted_wooden_chair_01', 'ornate_mirror_01'], '1k')
 PBR, CUT = ['Diffuse', 'nor_gl', 'Rough', 'AO', 'Displacement'], ['Diffuse', 'nor_gl', 'Rough', 'Alpha']
 part = lambda *names: [f'{n}_{m}' for n in names for m in ('diff', 'nor_gl', 'rough')]

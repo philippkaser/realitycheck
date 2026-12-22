@@ -65,7 +65,7 @@ export class AirPass extends Pass {
           float over = smoothstep(1.12, 0.9, length(q));
           if (over <= 0.0) return 0.0;
           float n = textureLod(uNoise, (p.xz - uWind.xz * uTime * 0.35) / 24.0 + p.y * 0.04, 0.0).r;
-          return over * 0.042 * exp(-max(p.y, 0.0) * mix(1.7, 0.45, n)) * smoothstep(0.32, 0.8, n);
+          return over * 0.03 * exp(-max(p.y, 0.0) * mix(1.7, 0.45, n)) * smoothstep(0.32, 0.8, n);
         }
         vec3 viewPos(vec2 uv, float z) { vec4 v = uProjInv * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0); return v.xyz / v.w; }
         #if AO

@@ -36,7 +36,7 @@ export const START = { x: 3.2, z: 180, yaw: 0.05 }
 /** Fallen trunks: x, z, yaw, which scan, scale. */
 const LOGS = [
   [-9.5, 163, 0.5, 'log2', 1.25], [14.2, 108.6, 1.02, 'log1', 1.7], [30.5, 71, 0.3, 'log2', 1.1],
-  [-24, 41, 2.5, 'log1', 1.8], [-33, -4, 1.2, 'log2', 1.3], [14.5, -31, 0.2, 'log1', 1.6], [27, -72, 1.1, 'log2', 1.15], [-4.5, 138, 2.2, 'log1', 1.5],
+  [-24, 41, 2.5, 'log1', 1.8], [-33, -4, 1.2, 'log2', 1.3], [14.5, -31, 0.2, 'log1', 1.6], [27, -72, 1.1, 'log2', 1.15], [-7.2, 137, 2.2, 'log1', 1.5],
 ] as const
 const LOG = { log1: { len: 3.05, r: 0.17 }, log2: { len: 4.05, r: 0.42 } } as const
 
@@ -111,6 +111,13 @@ export class Layout {
     this.carveTrail()
     yield
     this.level(CABIN.x, CABIN.z, 4.2, 8)
+    // The bank falls away under the pier, so its first boards lie clear of the soil.
+    this.each(PIER.x, PIER.z0 - 3, 4.4, (k) => {
+      const x = X0 + ((k % RES) + 0.5) * CELL - PIER.x
+      const z = Z0 + (Math.floor(k / RES) + 0.5) * CELL
+      const under = smoothstep(2.6, 1.5, Math.abs(x)) * smoothstep(PIER.z0 + 0.7, PIER.z0 - 0.2, z)
+      this.height[k] = lerp(this.height[k], Math.min(this.height[k], PIER.y - 0.17), under)
+    })
     this.place()
     yield
     this.surface()
@@ -330,6 +337,11 @@ export class Layout {
     }
   }
 
+  /** 0..1: how much of the ground between the trees and the lake is grass here */
+  private meadow(x: number, z: number) {
+    return smoothstep(24, 13, lakeDistance(x, z)) * smoothstep(-0.55, 0.05, fbm(x / 6 + 40, z / 6 + 2, 2)) * (1 - this.canopyAt(x, z) * 0.7)
+  }
+
   /** Metres from the trail, near enough. */
   private fromTrail(x: number, z: number) {
     let best = 1e9
@@ -352,7 +364,7 @@ export class Layout {
     const onPier = (x: number, z: number) => Math.abs(x - PIER.x) < PIER.width / 2 + 0.25 && z < PIER.z0 + 0.4
     const of = (a: readonly string[]) => a[(r() * a.length) | 0]
     const FERN = ['fern_a', 'fern_b', 'fern_b', 'fern_c', 'fern_c', 'fern_d']
-    const SEEDLING = ['small_fir_a', 'small_fir_b', 'small_fir_c', 'small_fir_a', 'small_pine_a', 'small_pine_b', 'small_pine_c']
+    const SEEDLING = ['small_fir_a', 'small_fir_b', 'small_fir_c']
     for (let i = 0; i < 90000; i++) {
       const x = lerp(-86, 86, r())
       const z = lerp(-112, 206, r())
@@ -393,10 +405,23 @@ export class Layout {
       const shade = this.canopyAt(x, z)
       const edge = smoothstep(0.75, 1.3, path) * smoothstep(4.2, 1.6, path)
       const patch = smoothstep(-0.05, 0.42, fbm(x / 11 + 3, z / 11 + 60, 2) + 0.1)
+      const bank = this.meadow(x, z)
       const sward = clamp((patch * 0.75 + edge * 0.4) * (1.15 - shade * 0.8) + 0.02)
-      const berry = smoothstep(-0.12, 0.28, fbm(x / 15 + 50, z / 15 + 9, 3)) * smoothstep(1.2, 2.4, path)
+      const berry = smoothstep(-0.12, 0.28, fbm(x / 15 + 50, z / 15 + 9, 3)) * smoothstep(1.2, 2.4, path) * (1 - bank)
       if (a < sward * 0.5) this.lay(of(GRASS), x, z, lerp(1.0, 2.3, k * k), yaw, tint, 0.6, -0.015)
       else if (a < sward * 0.5 + berry * 0.6) this.lay(of(HERB), x, z, lerp(1.1, 2.3, k), yaw, tint, 0.7, -0.015)
+    }
+    // The open bank above the lake is long grass in drifts, parted where people have walked.
+    const LONG = ['grass_tall_b', 'grass_tall_c', 'grass_tall_b', 'grass_mid_a', 'grass_large_b', 'grass_large_c', 'grass_large_b']
+    for (let i = 0; i < 36000; i++) {
+      const x = lerp(-52, 52, r())
+      const z = lerp(-112, -82, r())
+      const a = r()
+      const k = r()
+      const kind = of(LONG)
+      if (this.heightAt(x, z) < 0.2 || near(x, z) || onPier(x, z)) continue
+      const path = this.sample(this.pathDist, x, z)
+      if (a < this.meadow(x, z) * 0.9 * smoothstep(0.75, 2.2, path)) this.lay(kind, x, z, lerp(1.5, 3.4, k) * lerp(0.45, 1, smoothstep(0.9, 3.4, path)), r() * 6.283, r(), 0.5, -0.02)
     }
     for (let i = 0; i < 26000; i++) {
       const a = lerp(-1.15, 1.15, r()) + Math.PI / 2
@@ -436,8 +461,8 @@ export class Layout {
         this.normal[k * 4 + 1] = (nz * inv * 0.5 + 0.5) * 255 + 0.5
         const h = H[k]
         const path = smoothstep(2.1, 0.5, this.pathDist[k])
-        const moss = clamp(0.4 + 0.95 * fbm(x / 15 + 7, z / 15 + 3, 3) + smoothstep(3.2, 1.3, this.pathDist[k]) * 0.22 - path * 0.8) * smoothstep(0.35, 1.1, h)
-        const wet = smoothstep(1.3, 0.05, h)
+        const moss = clamp(0.4 + 0.95 * fbm(x / 15 + 7, z / 15 + 3, 3) + smoothstep(3.2, 1.3, this.pathDist[k]) * 0.22 - path * 0.8 + smoothstep(24, 13, lakeDistance(x, z)) * 0.3) * smoothstep(0.15, 0.6, h)
+        const wet = smoothstep(0.75, 0.05, h)
         this.splat[k * 4] = path * 255
         this.splat[k * 4 + 1] = moss * 255
         this.splat[k * 4 + 2] = wet * 255

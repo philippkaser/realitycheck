@@ -199,7 +199,7 @@ export function Player({ world }: { world: World }) {
     const canopy = L.canopyAt(p.x, p.z)
     camera.getWorldDirection(tmp)
     const glare = smoothstep(0.55, 1, tmp.dot(U.uSunDir.value)) * (1 - canopy * 0.6)
-    const want = (1 + canopy * 0.45 - glare * 0.3) * lerp(2.3, 1, U.uDay.value)
+    const want = (1 + canopy * 0.45 - glare * 0.36) * lerp(2.7, 1, U.uDay.value)
     walker.exposure = Number.isNaN(walker.exposure) ? want : lerp(walker.exposure, want, damp(0.9, dt))
 
     // --- story and sound

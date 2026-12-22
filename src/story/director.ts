@@ -21,13 +21,6 @@ export function say(text: string) {
   if (!timer) next()
 }
 
-export function hush() {
-  queue = []
-  clearTimeout(timer)
-  timer = 0
-  useGame.getState().set({ line: null })
-}
-
 export function complete(check: CheckId) {
   const { checks, set } = useGame.getState()
   if (checks.includes(check)) return

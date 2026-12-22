@@ -23,7 +23,7 @@ export const U = {
   uSunCol: { value: new THREE.Color() },
   uSkyCol: { value: new THREE.Color() },
   uDay: { value: 1 },
-  uFog: { value: new THREE.Vector4(0.0112, 0.055, 0.0004, 0.76) }, // density at y=0, falloff, floor, HG g
+  uFog: { value: new THREE.Vector4(0.0102, 0.055, 0.0004, 0.76) }, // density at y=0, falloff, floor, HG g
   uHeight: { value: null as THREE.Texture | null },
   uGroundN: { value: null as THREE.Texture | null },
   uSplat: { value: null as THREE.Texture | null },

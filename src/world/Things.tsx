@@ -32,21 +32,19 @@ export function Things({ world }: { world: World }) {
     for (const v of 'abc') light[`branch_${v}`] = solid(wood, `branch_${v}_`, 'branches_c', [0, 1], [6, 32], 12, false)
     for (const v of 'abcd') {
       const m = scans.leaf('fern_c', { cut: 1024, sway: 'plant', through: 0.95, tint: 'mix(vec3(0.78, 0.86, 0.66), vec3(1.0, 0.92, 0.62), vTree.z * vTree.z)', bump: 0.6 })
-      const parts = [0, 1].map((l) => [scans.part(floor[`fern_${v}${l}`], m)])
-      light[`fern_${v}`] = { lods: parts, until: [8, 42], shadow: { parts: parts[1], to: 16 }, radius: 0.6 }
+      const parts = [0, 1, 2].map((l) => [scans.part(floor[`fern_${v}${l}`], m)])
+      light[`fern_${v}`] = { lods: parts, until: [8, 18, 44], shadow: { parts: parts[1], to: 16 }, radius: 0.6 }
     }
-    const blades = scans.leaf('grass_c', { cut: 1024, sway: 'plant', through: 0.9, tint: 'mix(vec3(0.80, 0.84, 0.72), vec3(1.25, 1.05, 0.78), vTree.z)', bump: 0.5 })
+    const blades = scans.leaf('grass_c', { cut: 1024, sway: 'plant', through: 0.9, tint: 'mix(vec3(1.12, 1.24, 0.84), vec3(1.65, 1.42, 0.92), vTree.z)', bump: 0.5 })
     for (const v of ['mid_a', 'mid_b', 'mid_c', 'tall_b', 'tall_c', 'large_b', 'large_c'])
       light[`grass_${v}`] = { lods: [0, 1, 2].map((l) => [scans.part(floor[`grass_${v}${l}`], blades)]), until: [4.5, 13, v[0] === 'l' ? 70 : 42], radius: 0.4 }
     const berry = scans.leaf('herb_c', { cut: 1024, sway: 'plant', through: 0.8, tint: 'mix(vec3(0.42, 0.55, 0.30), vec3(0.62, 0.66, 0.36), vTree.z)', bump: 0.6 })
-    for (const v of 'abd') light[`herb_${v}`] = { lods: [0, 1, 2].map((l) => [scans.part(floor[`herb_${v}${l}`], berry)]), until: [3.5, 9, 38], radius: 0.3 }
-    for (const kind of ['fir', 'pine'] as const) {
-      const needles = scans.leaf(`${kind}_twig_c`, { cut: 0, sway: 'plant', mask: true, through: 0.9 })
-      const stem = scans.solid(`${kind}_bark_c`, { sway: 'plant' })
-      for (const v of 'abc') {
-        const parts = [0, 1, 2].map((l): Part[] => [scans.part(small[`${kind}_${v}${l}_leaf`], needles), scans.part(small[`${kind}_${v}${l}_wood`], stem)])
-        light[`small_${kind}_${v}`] = { lods: parts, until: [3.2, 11, 46], shadow: { parts: parts[2], to: 18 }, radius: 0.65 }
-      }
+    for (const v of 'abd') light[`herb_${v}`] = { lods: [0, 1, 2, 3].map((l) => [scans.part(floor[`herb_${v}${l}`], berry)]), until: [3, 7, 15, 38], radius: 0.3 }
+    const needles = scans.leaf('fir_twig_c', { cut: 0, sway: 'plant', mask: true, through: 0.9 })
+    const stem = scans.solid('fir_bark_c', { sway: 'plant' })
+    for (const v of 'abc') {
+      const parts = [0, 1, 2].map((l): Part[] => [scans.part(small[`fir_${v}${l}_leaf`], needles), scans.part(small[`fir_${v}${l}_wood`], stem)])
+      light[`small_fir_${v}`] = { lods: parts, until: [3.2, 9, 36], shadow: { parts: parts[2], to: 18 }, radius: 0.65 }
     }
 
     const flock = (breeds: Record<string, Breed>, layer: number, share: number) => {

@@ -5,20 +5,18 @@ type Entry = { v: number; i: number; vo: number; vl: number; io: number; il: num
 type Decoder = Pick<typeof MeshoptDecoder, 'decodeVertexBuffer' | 'decodeIndexBuffer'>
 export type Pack = Record<string, THREE.BufferGeometry>
 
-let decoder: Promise<Decoder> | null = null
-/** WebAssembly where the page is allowed to run it, plain JavaScript where it is not. */
-const getDecoder = () =>
-  (decoder ??= MeshoptDecoder.ready.then(
-    () => MeshoptDecoder as Decoder,
-    async () => (await import('../vendor/meshopt_decoder_reference.js')).MeshoptDecoder,
-  ))
+/** WebAssembly where the page is allowed to run it, plain JavaScript where it is not. Settled at import, so a refusal is always caught. */
+const decoder: Promise<Decoder> = MeshoptDecoder.ready.then(
+  () => MeshoptDecoder as Decoder,
+  async () => (await import('../vendor/meshopt_decoder_reference.js')).MeshoptDecoder,
+)
 
 /** Unpacks one file written by scripts/build-models.py into plain geometries, keyed by name. */
 export async function loadPack(url: string): Promise<Pack> {
   const res = await fetch(url)
   if (!res.ok) throw new Error(`${url}: ${res.status}`)
   const buf = await res.arrayBuffer()
-  const dec = await getDecoder()
+  const dec = await decoder
   const n = new DataView(buf).getUint32(0, true)
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as Record<string, Entry>
   const at = 4 + n

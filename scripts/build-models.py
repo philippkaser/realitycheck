@@ -274,25 +274,20 @@ def young():
 def small():
     pk = Pack('small')
     for v in 'abc':
-        a = 'fir_sapling'; needled(pk, f'fir_{v}', blend(a, f'{a}_{v}'), 'twigs', ('branches',), [(.8, 1.15, 7000, 400), (.4, 1.9, 1500, 160), (.12, 4.2, 200, 40)], .07)
-    for v in 'abc':
-        a = 'pine_sapling_small'; P = blend(a, f'{a}_{v}'); lab = P['twig'].islands(); w = (np.bincount(lab[P['twig'].t[:, 0]]) > 60)[lab[P['twig'].t[:, 0]]]
-        nd, st = P['twig'].pick(~w), P['twig'].pick(w); cr = Crown(nd, .5, .07); H = float(nd.p[:, 1].max())
-        for l, (k, g, sz) in enumerate(((.8, 1.15, 5000), (.4, 1.8, 1000), (.12, 3.8, 200))):
-            r = ribbons(nd, k, g); pk.add(f'pine_{v}{l}_leaf', dress(join(r, simplify(st, sz, prune=True)), cr, H, .35, .3, .02)); pk.add(f'pine_{v}{l}_wood', dress(simplify(P['bark'], (400, 160, 40)[l]), cr, H, None, 0))
+        a = 'fir_sapling'; needled(pk, f'fir_{v}', blend(a, f'{a}_{v}'), 'twigs', ('branches',), [(.8, 1.15, 7000, 400), (.4, 1.9, 1500, 160), (.08, 5.2, 200, 40)], .07)
     pk.write()
 def floor():
     pk = Pack('floor')
     for v in 'abcd':
         m = blend('fern_02', f'fern_02_{v}'); m = next(iter(m.values())); cr = Crown(m, .6, .09)
-        for l, t in enumerate((9999, 520)): pk.add(f'fern_{v}{l}', dress(simplify(m, t), cr, .9, .3, .25))
-    # grass and bilberry: the artist's two lighter versions, then one with a third of the leaves, drawn broader
+        for l, t in enumerate((9999, 520, 170)): pk.add(f'fern_{v}{l}', dress(simplify(m, t), cr, .9, .3, .25))
+    # grass and bilberry: the artist's two lighter versions, then one with a third of the leaves, drawn broader; for bilberry one more, with a tenth
     for v in ('large_b', 'large_c', 'mid_a', 'mid_b', 'mid_c', 'tall_b', 'tall_c'):
         src = [next(iter(blend('grass_medium_01', f'grass_medium_01_{v}_LOD{l}').values())) for l in (1, 2)]; cr = Crown(src[0], .7, .05)
         for l, m in enumerate((*src, thin(src[1], .36, 2.3, across=True))): pk.add(f'grass_{v}{l}', dress(m, cr, .4, .3, .35))
     for v in 'abd':
         src = [next(iter(blend('shrub_04', f'shrub_04_{v}_LOD{l}').values())) for l in (1, 2)]; cr = Crown(src[0], .7, .04)
-        for l, m in enumerate((*src, thin(src[1], .3, 1.8))): pk.add(f'herb_{v}{l}', dress(m, cr, .3, .3, .3))
+        for l, m in enumerate((*src, thin(src[1], .3, 1.8), thin(src[1], .09, 3.1))): pk.add(f'herb_{v}{l}', dress(m, cr, .3, .3, .3))
     for v in ('a', 'c', 'd', 'f', 'tall_a', 'tall_b'): m = next(iter(blend('moss_01', f'moss_01_{v}_LOD1').values())); pk.add(f'moss_{v}', dress(m, None, .05, 0, 0))
     pk.write()
 def bedded(m):

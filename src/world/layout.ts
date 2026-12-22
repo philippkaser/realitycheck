@@ -24,11 +24,17 @@ export const CABIN = { x: -23, z: -89, yaw: 0.42, w: 6.4, d: 4.8 }
 export const SPOTS = {
   sign: { x: 0.6, z: 163.6, yaw: 0.32 },
   clock: { x: 24.6, z: 104.6 },
-  mirror: { x: -12.7, z: 36.8 },
-  switch: { x: -20.2, z: -15.4 },
+  mirror: { x: -12.7, z: 36.8, yaw: 0.42 },
+  switch: { x: -19.05, z: -14.45 },
   chair: { x: 0.1, z: -124.6 },
 }
 export const START = { x: 3.2, z: 180, yaw: 0.05 }
+
+/** Fallen trunks: x, z, yaw, length, radius. */
+const LOGS = [
+  [-9.5, 163, 0.5, 7.5, 0.3], [14.2, 108.6, 1.02, 8.4, 0.36], [30.5, 71, 0.3, 6.5, 0.28],
+  [-24, 41, 2.5, 8.5, 0.34], [-33, -4, 1.2, 7, 0.3], [14.5, -31, 0.2, 8, 0.33], [27, -72, 1.1, 6, 0.27],
+] as const
 
 const { noise, fbm } = makeNoise(1187)
 
@@ -37,7 +43,7 @@ export function lakeDistance(x: number, z: number) {
   const dx = (x - LAKE.x) / LAKE.rx
   const dz = (z - LAKE.z) / LAKE.rz
   const r = Math.hypot(dx, dz)
-  const wobble = fbm(x / 34 + 40, z / 34, 3) * 13 * smoothstep(4, 34, Math.abs(x))
+  const wobble = fbm(x / 34 + 40, z / 34, 3) * 13 * smoothstep(4, 34, Math.abs(x)) + noise(x / 5.5 + 3, z / 5.5) * 1.1 * smoothstep(1.5, 5, Math.abs(x))
   return (r - 1) * lerp(LAKE.rx, LAKE.rz, Math.abs(dz) / (Math.abs(dx) + Math.abs(dz) + 1e-5)) + wobble
 }
 
@@ -48,7 +54,7 @@ function landHeight(x: number, z: number, d: number) {
   const back = smoothstep(196, 240, z) * 9
   const roll = fbm(x / 72, z / 72, 3) * 9 + fbm(x / 21, z / 21, 3) * 2.6 + noise(x / 5.2, z / 5.2) * 0.13
   const land = 0.7 + climb + sides + far + back + roll * smoothstep(3, 42, d)
-  return Math.max(land, 0.35) * smoothstep(0, 40, d) + (d > 0 ? Math.min(d * 0.055, 0.42) : Math.max(d * 0.1, -4))
+  return Math.max(land, 0.35) * smoothstep(0, 40, d) + (d > 0 ? 0.46 * (1 - Math.exp(-d * 0.42)) : Math.max(d * 0.17, -4))
 }
 
 export type Tree = { x: number; y: number; z: number; yaw: number; scale: number; kind: number; tint: number }
@@ -138,7 +144,7 @@ export class Layout {
       }
       h /= c
       // Land the trail flush with the pier deck.
-      h = lerp(h, PIER.y - 0.06, smoothstep(-97, -105, p.z))
+      h = lerp(h, PIER.y + 0.03, smoothstep(-96, -103, p.z))
       this.each(p.x, p.z, 5, (k, d) => {
         if (d < this.pathDist[k]) {
           this.pathDist[k] = d
@@ -150,13 +156,10 @@ export class Layout {
       const d = this.pathDist[k]
       if (d > 5) continue
       const hollow = 0.07 * smoothstep(1.1, 0, d)
-      this.height[k] = lerp(this.height[k], target[k] - hollow, smoothstep(4.6, 0.8, d))
+      // the end of the trail runs under the first boards, then lets the bank fall to the water
+      const bank = smoothstep(-107.4, -104.2, Z0 + (Math.floor(k / RES) + 0.5) * CELL)
+      this.height[k] = lerp(this.height[k], target[k] - hollow, smoothstep(4.6, 0.8, d) * bank)
     }
-    // The end of the trail must not spill into the lake.
-    this.each(0, -112, 9, (k) => {
-      const z = Z0 + (Math.floor(k / RES) + 0.5) * CELL
-      if (z < -106) this.height[k] = Math.min(this.height[k], lerp(0.5, -1.2, smoothstep(-106, -114, z)))
-    })
   }
 
   private level(x: number, z: number, inner: number, outer: number) {
@@ -195,16 +198,24 @@ export class Layout {
 
   private place() {
     const r = rng(90210)
-    const spots = Object.values(SPOTS)
+    // the switch keeps its clearing centred on the trail beside it
+    const spots = [SPOTS.sign, SPOTS.clock, SPOTS.mirror, { x: -20.2, z: -15.4 }, SPOTS.chair]
     const clear = (x: number, z: number) =>
       spots.every((s) => Math.hypot(x - s.x, z - s.z) > 3.1) &&
       Math.hypot(x - CABIN.x, z - CABIN.z) > 7.5 &&
-      // sight-line from the cabin to the water, and from the shore back up the pier
-      !(Math.abs(x) < 7 && z < -92 && z > -130)
+      // sight-lines: from the cabin to the water, from the shore up the pier, and the first look down the trail
+      !(Math.abs(x) < 7 && z < -92 && z > -130) &&
+      !(Math.hypot(x - START.x, z - START.z) < 25 && Math.abs(Math.atan2(x - START.x, START.z - z) - 0.02) < 0.4)
 
     const pick = (a: readonly number[]) => a[(r() * a.length) | 0]
     const add = (x: number, z: number, kind: number, scale: number, trunk: number) => {
-      this.trees.push({ x, z, y: this.heightAt(x, z) - 0.06, yaw: r() * 6.283, scale, kind, tint: r() })
+      const t: Tree = { x, z, y: this.heightAt(x, z) - 0.06, yaw: r() * 6.283, scale, kind, tint: r() }
+      const under = LOGS.some(([lx, lz, yaw, len, rad]) => {
+        const along = clamp((x - lx) * Math.cos(yaw) - (z - lz) * Math.sin(yaw), -len / 2, len / 2)
+        return Math.hypot(x - lx - Math.cos(yaw) * along, z - lz + Math.sin(yaw) * along) < rad + trunk * scale + 0.15
+      })
+      if (under) return
+      this.trees.push(t)
       this.addCollider(x, z, trunk * scale)
     }
 
@@ -212,6 +223,12 @@ export class Layout {
     add(24.6, 105.3, KIND.pine[1], 1.02, 0.34) // carries the clock
     add(-12.98, 36.08, KIND.birch[0], 1.08, 0.24) // the mirror rests against it
     for (const [x, z, s] of [[-13.5, 134, 1.06], [36, 80, 1], [-41, 30, 1.1], [13, -47, 0.94], [-13, -78, 1]] as const) add(x, z, KIND.oak[0], s, 0.62)
+
+    // Posts and the mirror frame are solid too.
+    const { sign, mirror } = SPOTS
+    for (const k of [-0.42, 0.42]) this.addCollider(sign.x + Math.cos(sign.yaw) * k, sign.z - Math.sin(sign.yaw) * k, 0.1)
+    for (const k of [-0.36, -0.12, 0.12, 0.36]) this.addCollider(mirror.x + Math.cos(mirror.yaw) * k, mirror.z - Math.sin(mirror.yaw) * k, 0.12)
+    this.addCollider(SPOTS.switch.x, SPOTS.switch.z, 0.1)
 
     const cell = 4.7
     for (let gz = Z0 + 6; gz < Z0 + SIZE - 6; gz += cell)
@@ -278,10 +295,7 @@ export class Layout {
       addRock(x, z, lerp(0.16, 0.8, r() ** 2.2))
     }
 
-    for (const [x, z, yaw, len, rad] of [
-      [-9.5, 163, 0.5, 7.5, 0.3], [14.6, 112, 1.9, 9, 0.36], [30.5, 71, 0.3, 6.5, 0.28],
-      [-24, 41, 2.5, 8.5, 0.34], [-33, -4, 1.2, 7, 0.3], [14.5, -31, 0.2, 8, 0.33], [27, -72, 1.1, 6, 0.27],
-    ] as const) {
+    for (const [x, z, yaw, len, rad] of LOGS) {
       const h0 = this.heightAt(x - (Math.cos(yaw) * len) / 2, z + (Math.sin(yaw) * len) / 2)
       const h1 = this.heightAt(x + (Math.cos(yaw) * len) / 2, z - (Math.sin(yaw) * len) / 2)
       this.logs.push({ x, z, y: (h0 + h1) / 2 + rad * 0.72, yaw, pitch: Math.atan2(h1 - h0, len), len, r: rad })
@@ -314,7 +328,7 @@ export class Layout {
         this.normal[k * 4 + 1] = (nz * inv * 0.5 + 0.5) * 255 + 0.5
         const h = H[k]
         const path = smoothstep(2.1, 0.5, this.pathDist[k])
-        const moss = clamp(0.4 + 0.95 * fbm(x / 15 + 7, z / 15 + 3, 3) + smoothstep(3.2, 1.3, this.pathDist[k]) * 0.22 - path * 0.8)
+        const moss = clamp(0.4 + 0.95 * fbm(x / 15 + 7, z / 15 + 3, 3) + smoothstep(3.2, 1.3, this.pathDist[k]) * 0.22 - path * 0.8) * smoothstep(0.35, 1.1, h)
         const wet = smoothstep(1.3, 0.05, h)
         this.splat[k * 4] = path * 255
         this.splat[k * 4 + 1] = moss * 255

@@ -22,7 +22,7 @@ export const walker = { x: START.x, z: START.z, yaw: START.yaw, pitch: 0.02, exp
 const said = new Set<string>()
 
 export function Player({ world }: { world: World }) {
-  const { camera, gl } = useThree()
+  const { camera, gl, scene } = useThree()
   const L = world.layout
   const s = useMemo(
     () => ({
@@ -66,9 +66,14 @@ export function Player({ world }: { world: World }) {
       p.z = CABIN.z - nx * n + nz * c
     }
     const half = PIER.width / 2 - 0.18
-    if (p.z < PIER.z0 + 0.2 && Math.abs(p.x - PIER.x) < PIER.width / 2 + 0.35) {
-      // On the pier: rails you can't see, and a chair you can't walk through.
-      if (p.z < PIER.z0 - 1.6 || Math.abs(p.x - PIER.x) < half) {
+    const side = PIER.width / 2 + 0.35
+    if (p.z < PIER.z0 + 0.2 && Math.abs(p.x - PIER.x) < side) {
+      const wasOn = walker.z < PIER.z0 + 0.3 && Math.abs(walker.x - PIER.x) <= half + 0.01
+      const nearShore = p.z > PIER.z0 - 1.6 // low enough to step on or off sideways
+      if (!wasOn && !nearShore) {
+        p.x = PIER.x + (walker.x < PIER.x ? -side : side)
+      } else if (!nearShore || Math.abs(p.x - PIER.x) < half) {
+        // On the pier: rails you can't see, and a chair you can't walk through.
         p.x = clamp(p.x, PIER.x - half, PIER.x + half)
         p.z = Math.max(p.z, PIER.z1 + 0.25)
         const ex = p.x - SPOTS.chair.x
@@ -78,8 +83,8 @@ export function Player({ world }: { world: World }) {
           p.x = clamp(SPOTS.chair.x + (ex / d) * 0.52, PIER.x - half, PIER.x + half)
           p.z = SPOTS.chair.z + (ez / d) * 0.52
         }
+        return
       }
-      return
     }
     // Wade no deeper than the ankles: slide along the bank instead.
     for (let i = 0; i < 4 && L.heightAt(p.x, p.z) < -0.12; i++) {
@@ -217,7 +222,7 @@ export function Player({ world }: { world: World }) {
           say(LINES[t.line])
         }
       }
-      if (!said.has('chair') && p.z < PIER.z0 - 4) {
+      if (!said.has('chair') && p.z < PIER.z0 - 4 && Math.abs(p.x - PIER.x) < PIER.width / 2) {
         said.add('chair')
         say(LINES.chair)
       }
@@ -246,7 +251,7 @@ export function Player({ world }: { world: World }) {
       walker.exposure = NaN // adapt instantly
     }
     if (at && at.length >= 2 && at.every(Number.isFinite)) go(at[0], at[1], at[2], at[3])
-    if (import.meta.env.DEV || at) (window as unknown as Record<string, unknown>).__walk = { go, walker, state: useGame, U }
+    if (import.meta.env.DEV || at) (window as unknown as Record<string, unknown>).__walk = { go, walker, state: useGame, U, trail: s.line, scene, camera }
   }, [])
 
   return null

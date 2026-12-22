@@ -65,7 +65,7 @@ export class AirPass extends Pass {
           float over = smoothstep(1.12, 0.9, length(q));
           if (over <= 0.0) return 0.0;
           float n = textureLod(uNoise, (p.xz - uWind.xz * uTime * 0.35) / 24.0 + p.y * 0.04, 0.0).r;
-          return over * 0.055 * exp(-max(p.y, 0.0) * mix(1.7, 0.45, n)) * smoothstep(0.32, 0.8, n);
+          return over * 0.042 * exp(-max(p.y, 0.0) * mix(1.7, 0.45, n)) * smoothstep(0.32, 0.8, n);
         }
         vec3 viewPos(vec2 uv, float z) { vec4 v = uProjInv * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0); return v.xyz / v.w; }
         #if AO
@@ -160,6 +160,9 @@ export class AirPass extends Pass {
           }
           air /= s; ao /= s;
           vec3 c = textureLod(tColor, vUv, 0.0).rgb;
+          // One runaway highlight would bloom into a lamp. Only the sun itself may be that bright.
+          if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+          c = min(c, vec3(z >= 0.99999 ? 400.0 : 14.0));
           // Occlusion belongs to skylight, not to surfaces the sun is hitting.
           ao = mix(ao, 1.0, 0.75 * smoothstep(0.25, 1.4, max(c.r, max(c.g, c.b))));
           oColor = vec4(min(c * ao * air.a + air.rgb, vec3(400.0)), 1.0);

@@ -64,6 +64,25 @@ vec3 applyFog(vec3 col, vec3 ro, vec3 rd, float t, float vis) {
 }
 `
 
+// three rotates five shadow taps per pixel, which leaves visible stipple in wide penumbrae. Eight taps with the
+// trigonometry done once cost about the same and settle into a clean gradient.
+{
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment
+  const taps = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \)[\s\S]*?\) \* 0\.2;/
+  if (!taps.test(chunk)) throw new Error('shadow filter: three changed its PCF chunk')
+  const N = 8
+  const at = Array.from({ length: N }, (_, i) => {
+    const r = Math.sqrt((i + 0.5) / N)
+    return `vec2(${(Math.cos(i * 2.39996) * r).toFixed(5)}, ${(Math.sin(i * 2.39996) * r).toFixed(5)})`
+  })
+  THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(
+    taps,
+    `{ float c_ = cos(phi), s_ = sin(phi); mat2 spin = mat2(c_, s_, -s_, c_); shadow = 0.0;
+      ${at.map((v) => `shadow += texture(shadowMap, vec3(shadowCoord.xy + spin * ${v} * radius, shadowCoord.z));`).join('\n')}
+      shadow *= ${(1 / N).toFixed(4)}; }`,
+  )
+}
+
 type Pairs = [string, string][]
 export type PatchOptions = {
   key: string

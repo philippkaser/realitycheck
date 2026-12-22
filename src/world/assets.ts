@@ -16,7 +16,8 @@ export type World = {
   layout: Layout
   tex: Record<TexName, THREE.Texture>
   trees: [TreeMesh, TreeMesh][]
-  rocks: [THREE.BufferGeometry, THREE.BufferGeometry]
+  /** one scan at three levels of detail */
+  rocks: THREE.BufferGeometry[]
 }
 
 const url = (f: string) => `${import.meta.env.BASE_URL}assets/${f}`
@@ -63,10 +64,10 @@ export async function loadWorld(onProgress: (p: number, label: string) => void):
     return geo
   }
 
-  const [r0, r1] = await Promise.all([
-    rock('rock0.glb'), rock('rock1.glb'),
+  const [rocks] = await Promise.all([
+    Promise.all(['rock0.glb', 'rock1.glb', 'rock2.glb'].map(rock)),
     ...COLOR.map((n) => load(n, true)), ...DATA.map((n) => load(n, false)), load('sky_gain', false, 'png'),
-  ] as [Promise<THREE.BufferGeometry>, Promise<THREE.BufferGeometry>, ...Promise<void>[]])
+  ])
   for (const n of ['sky', 'sky_gain'] as const) {
     tex[n].minFilter = THREE.LinearFilter
     tex[n].generateMipmaps = false
@@ -92,5 +93,5 @@ export async function loadWorld(onProgress: (p: number, label: string) => void):
   U.uGroundN.value = dataTexture(layout.normal, false)
   U.uNoise.value = makeNoiseTexture()
   onProgress(1, 'Ready')
-  return { layout, tex, trees, rocks: [r0, r1] }
+  return { layout, tex, trees, rocks }
 }

@@ -26,6 +26,11 @@ const FADE = /* glsl */ `
   { float d_ = ign(gl_FragCoord.xy); if (vTree.y >= 0.0 ? d_ > vTree.y : d_ <= -vTree.y) discard; }
 `
 
+/** Boughs dissolve as the walker pushes through them instead of being sliced open by the near plane. */
+const BRUSH = /* glsl */ `
+  { float e_ = distance(vW, uEye); if (e_ < 0.95 && ign(gl_FragCoord.xy + 17.0) > smoothstep(0.35, 0.95, e_)) discard; }
+`
+
 const barkPatch: PatchOptions = {
   key: 'bark', packed: true, vPars: TREE_PARS, vBody: WIND, ao: 'vTree.x', fPars: 'varying vec4 vTree;',
   fReplace: [
@@ -45,7 +50,7 @@ const leafPatch = (key: string, thin: number): PatchOptions => ({
   key, foliage: true, cutout: 1024, vPars: TREE_PARS, vBody: WIND, ao: 'vTree.x * mix(1.0, 0.8, vTree.x)',
   fPars: 'varying vec4 vTree;',
   fReplace: [
-    ['#include <clipping_planes_fragment>', FADE],
+    ['#include <clipping_planes_fragment>', FADE + BRUSH],
     ['#include <map_fragment>', /* glsl */ `
       diffuseColor *= texture2D(map, vMapUv, -0.6);
       diffuseColor.rgb *= mix(vec3(0.82, 0.90, 0.80), vec3(1.12, 1.0, 0.86), vTree.z);`],

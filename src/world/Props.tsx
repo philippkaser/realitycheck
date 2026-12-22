@@ -246,7 +246,7 @@ function Mirror({ world, mats }: { world: World; mats: Mats }) {
     const { x, z } = SPOTS.mirror
     const group = new THREE.Group()
     group.position.set(x, world.layout.heightAt(x, z) - 0.02, z)
-    group.rotation.set(-0.13, 0.42, 0.02, 'YXZ')
+    group.rotation.set(-0.13, SPOTS.mirror.yaw, 0.02, 'YXZ')
     const W = 0.74
     const H = 1.78
     const f = 0.1
@@ -319,7 +319,7 @@ function Switch({ world, mats }: { world: World; mats: Mats }) {
     group.rotation.y = -0.75
     group.add(mesh(merge([board(0.13, 1.75, 0.13, { at: [0, 0.62, 0], rot: [0.02, 0, -0.03] })]), mats.grey))
     const plate = new THREE.Group()
-    plate.position.set(-0.012, 1.24, 0.072)
+    plate.position.set(0.017, 1.24, 0.072)
     plate.rotation.set(-0.02, 0, 0.03)
     plate.add(mesh(new THREE.ExtrudeGeometry(roundRect(0.088, 0.136, 0.007), { depth: 0.004, bevelSize: 0.0028, bevelThickness: 0.0035, bevelSegments: 4 }), mats.enamel))
     plate.add(mesh(new THREE.ExtrudeGeometry(roundRect(0.013, 0.027, 0.002), { depth: 0.001, bevelEnabled: false }).translate(0, 0, 0.0072), mats.black))

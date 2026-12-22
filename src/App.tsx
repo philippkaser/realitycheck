@@ -33,11 +33,17 @@ class Boundary extends Component<{ children: ReactNode }, { error: Error | null 
   }
 }
 
+/** Hands an async failure to the boundary above it. */
+function Fail({ error }: { error: Error }): null {
+  throw error
+}
+
 let once: Promise<World> | null = null
 
 export function App() {
   const [world, setWorld] = useState<World | null>(null)
   const [error, setError] = useState<Error | null>(null)
+  const [locked, setLocked] = useState(false)
   const stage = useRef<HTMLDivElement>(null)
   const phase = useGame((s) => s.phase)
   const quality = useGame((s) => s.quality)
@@ -64,9 +70,10 @@ export function App() {
     // Losing the pointer (Esc, alt-tab) pauses, exactly as if the menu had been opened.
     let held = false
     const change = () => {
-      const now = document.pointerLockElement === canvas()
+      const now = !!document.pointerLockElement && document.pointerLockElement === canvas()
       if (held && !now && useGame.getState().phase === 'walking' && !useGame.getState().seated) useGame.getState().set({ phase: 'paused' })
       held = now
+      setLocked(now)
     }
     const hidden = () => document.hidden && useGame.getState().phase === 'walking' && useGame.getState().set({ phase: 'paused' })
     document.addEventListener('pointerlockchange', change)
@@ -79,10 +86,10 @@ export function App() {
   useEffect(() => (phase === 'paused' ? audio.suspend() : audio.resume()), [phase])
   useEffect(() => useGame.subscribe((s, p) => s.volume !== p.volume && audio.setVolume(s.volume)), [])
 
-  if (error) throw error
   return (
     <Boundary>
-      <div ref={stage} className="stage" data-phase={phase} onClick={() => phase === 'walking' && !document.pointerLockElement && lock()}>
+      {error && <Fail error={error} />}
+      <div ref={stage} className={locked ? 'stage' : 'stage loose'} data-phase={phase} onClick={() => phase === 'walking' && !document.pointerLockElement && lock()}>
         {world && (
           <Canvas
             key={quality}

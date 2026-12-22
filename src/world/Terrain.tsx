@@ -97,7 +97,7 @@ export function groundMaterial(world: World) {
         vec4 h = vec4(dot(litter.c, vec3(0.6)), dot(gold.c, vec3(0.5)), dot(trail.c, vec3(1.2)), dot(moss.c, vec3(1.3)));
         vec4 w;
         w.z = smoothstep(0.32, 0.86, s.r + (nB.r - 0.5) * 0.75 + (nC.g - 0.5) * 0.45);
-        w.w = smoothstep(0.50, 0.86, s.g + (nB.g - 0.5) * 0.6 + (nC.r - 0.5) * 0.5) * (1.0 - w.z) * 0.9;
+        w.w = smoothstep(0.50, 0.86, s.g + (nB.g - 0.5) * 0.6 + (nC.r - 0.5) * 0.22) * (1.0 - w.z) * 0.9;
         w.y = smoothstep(0.50, 0.62, nA.r + (nB.g - 0.5) * 0.35) * (1.0 - w.z) * (1.0 - w.w);
         w.x = max(1.0 - w.y - w.z - w.w, 0.0);
         w = max(w * 1.6 + h * step(0.004, w) - 0.55 * max(max(w.x * 1.6 + h.x, w.y * 1.6 + h.y), max(w.z * 1.6 + h.z, w.w * 1.6 + h.w)), 0.0);
@@ -117,7 +117,8 @@ export function groundMaterial(world: World) {
         // Flatten the relief as it shrinks below a pixel, or grazing sun turns litter into scales.
         float far = smoothstep(3.0, 22.0, distance(vW, uEye));
         gN = vec3(mix(n.xy, vec2(0.5), 0.25 + far * 0.6), n.b);
-        gR = mix(mix(max(n.b, 0.78), 0.97, far), 0.28, wet * 0.85);
+        // Wet sand shines; the lake bed does not, and neither does a shoreline too far away to resolve its grain.
+        gR = mix(mix(max(n.b, 0.78), 0.97, far), mix(0.42, 0.8, far), wet * smoothstep(-0.02, 0.05, vW.y));
       }`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.05, 1.0);'],
       ['#include <normal_fragment_maps>', /* glsl */ `{

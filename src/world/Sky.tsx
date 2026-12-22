@@ -98,7 +98,7 @@ export function Sky({ world }: { world: World }) {
     l.color.copy(SUN_COLOR)
     l.intensity = 12.5 * day
     U.uSunCol.value.copy(SUN_COLOR).multiplyScalar(3.4 * day)
-    U.uSkyCol.value.setRGB(0.40, 0.47, 0.56).multiplyScalar(0.94 * day + 0.045).lerp(v0.setRGB(0.012, 0.02, 0.04), 1 - day)
+    U.uSkyCol.value.setRGB(0.37, 0.48, 0.56).multiplyScalar(0.94 * day + 0.045).lerp(v0.setRGB(0.012, 0.02, 0.04), 1 - day)
     scene.environmentIntensity = 0.9 * day + 0.045 * (1 - day)
     if (gl.shadowMap.needsUpdate) {
       // Look ahead of the player, then snap to whole texels in light space.

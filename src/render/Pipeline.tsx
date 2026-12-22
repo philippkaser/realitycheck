@@ -56,7 +56,7 @@ export function Pipeline() {
         }
       }
     }
-    const ratio = Math.min(window.devicePixelRatio, q.dpr) * s.scale * (q.dpr < 1 && window.devicePixelRatio >= 1 ? 1 : 1)
+    const ratio = Math.min(window.devicePixelRatio, q.dpr) * s.scale
     if (size.width !== s.w || size.height !== s.h || ratio !== s.r) {
       s.w = size.width
       s.h = size.height

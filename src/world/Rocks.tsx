@@ -1,3 +1,4 @@
+import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { lerp, makeNoise, rng } from '../gen/random'
@@ -46,7 +47,7 @@ export const mossy = (world: World, o: { key: string; base: 'rock' | 'oakbark'; 
       gR = mix(gR, 0.95, m);
       // damp line where it meets the lake
       float wet = smoothstep(0.32, 0.05, vW.y);
-      c *= mix(1.0, 0.42, wet); gR = mix(gR, 0.22, wet);
+      c *= mix(1.0, 0.42, wet); gR = mix(gR, 0.36, wet * smoothstep(-0.04, 0.03, vW.y));
       diffuseColor.rgb = c;
     }`],
     ['#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.05, 1.0);'],
@@ -123,7 +124,7 @@ function logGeometry(seed: number, len: number, rad: number) {
 }
 
 export function Rocks({ world }: { world: World }) {
-  const group = useMemo(() => {
+  const { group, buckets } = useMemo(() => {
     const q = quality()
     const g = new THREE.Group()
     for (const n of ['rock_c', 'rock_n', 'moss_c', 'moss_n', 'litter_c', 'litter_n', 'maple_c', 'maple_n', 'needles_c', 'needles_n', 'oakbark_c', 'oakbark_n', 'planks_c', 'planks_n'] as const) world.tex[n].anisotropy = q.anisotropy
@@ -135,21 +136,30 @@ export function Rocks({ world }: { world: World }) {
     // Three silhouettes from one scan: as found, rolled onto its side, and standing.
     const turn = [new THREE.Euler(-0.4, 0, 0), new THREE.Euler(1.35, 0.4, 0), new THREE.Euler(0.3, 0, 1.5)]
     const { boulders } = world.layout
-    // Bucket by 60 m squares so whole clusters are frustum-culled.
-    const buckets = new Map<string, typeof boulders>()
+    // Bucket by 40 m squares so whole clusters are frustum-culled, and swap to simpler meshes together.
+    const squares = new Map<string, typeof boulders>()
     for (const b of boulders) {
       const big = b.s.x > 0.55 ? 0 : 1
-      const key = `${Math.floor(b.x / 60)}|${Math.floor(b.z / 60)}|${b.kind}|${big}`
-      buckets.set(key, [...(buckets.get(key) ?? []), b])
+      const key = `${Math.floor(b.x / 40)}|${Math.floor(b.z / 40)}|${b.kind}|${big}`
+      const list = squares.get(key)
+      if (list) list.push(b)
+      else squares.set(key, [b])
     }
     const shapes = turn.map((e) => world.rocks.map((r) => r.clone().applyMatrix4(M.makeRotationFromEuler(e))))
-    for (const [key, list] of buckets) {
+    const buckets: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; at: THREE.Sphere; swap: number; gone: number }[] = []
+    for (const [key, list] of squares) {
       const [, , kind, big] = key.split('|').map(Number)
-      const m = new THREE.InstancedMesh(shapes[kind][big], mat, list.length)
-      list.forEach((b, i) => m.setMatrixAt(i, M.compose(P.set(b.x, b.y, b.z), b.q, S.copy(b.s))))
-      m.castShadow = m.receiveShadow = true
-      m.computeBoundingSphere()
-      g.add(m)
+      const make = (geo: THREE.BufferGeometry) => {
+        const m = new THREE.InstancedMesh(geo, mat, list.length)
+        list.forEach((b, i) => m.setMatrixAt(i, M.compose(P.set(b.x, b.y, b.z), b.q, S.copy(b.s))))
+        m.castShadow = m.receiveShadow = true
+        m.computeBoundingSphere()
+        g.add(m)
+        return m
+      }
+      const near = make(shapes[kind][big])
+      const far = make(shapes[kind][big + 1])
+      buckets.push({ near, far, at: near.boundingSphere!, swap: (big ? 16 : 30) * q.lod, gone: big ? 70 : 200 })
     }
 
     const bark = patch(new THREE.MeshStandardMaterial(), mossy(world, { key: 'log', base: 'oakbark', scale: 1, moss: 0.95, useUv: true }))
@@ -160,7 +170,14 @@ export function Rocks({ world }: { world: World }) {
       m.castShadow = m.receiveShadow = true
       g.add(m)
     })
-    return g
+    return { group: g, buckets }
   }, [world])
+  useFrame(({ camera }) => {
+    for (const b of buckets) {
+      const d = b.at.distanceToPoint(camera.position)
+      b.near.visible = d < b.swap
+      b.far.visible = d >= b.swap && d < b.gone
+    }
+  }, -3)
   return <primitive object={group} />
 }

@@ -1,17 +1,20 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { lerp, rng } from '../gen/random'
 import { depthFor, LAYER, patch, U, type PatchOptions } from '../render/shared'
 import { quality } from '../state'
 import type { World } from './assets'
+import { lakeDistance } from './layout'
 
 /**
  * Everything small that grows or lies on the ground.
  *
  * Each layer is one instanced draw whose instances live on a square tile that wraps around the player in the
  * vertex shader, so the forest floor is endless without any per-frame CPU work. Height, slope and density come
- * from the same textures the terrain uses.
+ * from the same textures the terrain uses. The dense layers are cut into a 4x4 grid of draws so that whatever is
+ * behind the camera can be skipped.
  */
 type Layer = {
   key: string
@@ -29,6 +32,10 @@ type Layer = {
   wind: number
   patch: Partial<PatchOptions>
   shadow?: boolean
+  /** split into cells and cull them */
+  cells?: boolean
+  /** only near the lake */
+  shore?: boolean
 }
 
 const PARS = 'attribute vec4 aSeed; attribute vec4 aSeed2; attribute vec3 aBlade; varying vec4 vP; varying float vLow;'
@@ -126,7 +133,7 @@ function grassTuft(blades: number, segs: number, spread: number, width: number, 
       for (const side of [-1, 1]) {
         if (s === segs && side === 1) break
         const n = new THREE.Vector3(-dx * 1 - dz * side * 0.7, slope + 0.55, -dz * 1 + dx * side * 0.7).normalize()
-        g.v(bx - dz * ww * side * (s === segs ? 0 : 1), y, bz + dx * ww * side * (s === segs ? 0 : 1), n, side * 0.5 + 0.5, t, t, lerp(0.25, 1, Math.min(1, t * 1.8)))
+        g.v(bx - dz * ww * side * (s === segs ? 0 : 1), y, bz + dx * ww * side * (s === segs ? 0 : 1), n, side * 0.5 + 0.5, t, t, lerp(0.42, 1, Math.min(1, t * 1.8)))
       }
     }
     for (let s = 0; s < segs - 1; s++) {
@@ -142,13 +149,15 @@ function grassTuft(blades: number, segs: number, spread: number, width: number, 
 function fernRosette(fronds: number, segs: number, seed: number) {
   const r = rng(seed)
   const g = new Geo()
-  for (let k = 0; k < fronds; k++) {
-    const a = (k / fronds) * 6.283 + (r() - 0.5) * 0.7
+  for (let k = 0; k < fronds + 5; k++) {
+    // the last five are this year's late growth, standing up in the middle of the crown
+    const young = k >= fronds
+    const a = (k / (young ? 5 : fronds)) * 6.283 + (r() - 0.5) * 0.7
     const dx = Math.cos(a)
     const dz = Math.sin(a)
-    const len = lerp(0.68, 1.08, r())
+    const len = young ? lerp(0.3, 0.5, r()) : lerp(0.68, 1.08, r())
     const w = len * 0.25
-    const rise = lerp(1.15, 0.6, r())
+    const rise = young ? lerp(1.45, 1.1, r()) : lerp(1.15, 0.6, r())
     const sag = lerp(0.95, 1.5, r())
     const twist = (r() - 0.5) * 0.5
     let x = 0
@@ -164,7 +173,7 @@ function fernRosette(fronds: number, segs: number, seed: number) {
         const px = dx * x - dz * w * side
         const pz = dz * x + dx * w * side
         const nn = n.clone().addScaledVector(new THREE.Vector3(-dz, 0, dx), side * 0.35).normalize()
-        g.v(px, y - Math.abs(side) * sag2 + side * tilt * w, pz, nn, side * 0.5 + 0.5, t, t, lerp(0.35, 1, Math.min(1, t * 1.7 + Math.abs(side) * 0.2)))
+        g.v(px, y - Math.abs(side) * sag2 + side * tilt * w, pz, nn, side * 0.5 + 0.5, lerp(0.075, 1, t), t, lerp(0.35, 1, Math.min(1, t * 1.7 + Math.abs(side) * 0.2)))
       }
       ang -= sag / segs
       x += (Math.cos(ang) * len) / segs
@@ -179,28 +188,44 @@ function fernRosette(fronds: number, segs: number, seed: number) {
   return g.build()
 }
 
-/** A sapling: a few stems, each carrying crossed photographic twigs. */
-function sapling(cards: number, seed: number) {
+/** A sapling: one thin stem carrying photographic twigs. `stem` is where the twig photo shows bare wood. */
+function sapling(twigs: number, stem: number, twig: [number, number], seed: number) {
   const r = rng(seed)
   const g = new Geo()
-  for (let k = 0; k < cards; k++) {
-    const a = (k / cards) * 6.283 + r() * 0.8
-    const lean = lerp(0.15, 0.85, r())
-    const len = lerp(0.65, 1.15, r())
-    const from = k < 3 ? 0 : lerp(0.1, 0.5, r())
+  const at = (t: number) => new THREE.Vector3(Math.sin(t * 2.6) * 0.05 + t * t * 0.09, t, Math.sin(t * 3.4 + 1) * 0.04 - 0.034)
+  for (const [ex, ez] of [[1, 0], [0, 1]]) {
+    const base = g.p.length / 3
+    for (let s = 0; s <= 5; s++) {
+      const t = s / 5
+      const c = at(t)
+      const w = lerp(0.0085, 0.002, t)
+      for (const e of [-1, 1]) g.v(c.x + ex * w * e, c.y, c.z + ez * w * e, new THREE.Vector3(ex * e + ez * 0.6, 0.15, ez * e + ex * 0.6).normalize(), stem + e * 0.006, 0.01 + 0.08 * t, t, lerp(0.5, 1, t))
+    }
+    for (let s = 0; s < 5; s++) {
+      const b = base + s * 2
+      g.i.push(b, b + 1, b + 2, b + 1, b + 3, b + 2)
+    }
+  }
+  for (let k = 0; k < twigs; k++) {
+    const top = k === twigs - 1
+    const h = top ? 0.94 : lerp(0.24, 0.96, (k + r() * 0.8) / twigs)
+    const from = at(h)
+    const a = k * 2.39996 + r() * 0.5 // golden angle, as real shoots do
+    const lean = top ? 0.12 : lerp(1.5, 0.7, h) * lerp(0.8, 1.2, r())
+    const len = lerp(twig[0], twig[1], r()) * (top ? 0.9 : lerp(1.1, 0.75, h))
     const d = new THREE.Vector3(Math.cos(a) * lean, 1, Math.sin(a) * lean).normalize()
-    const side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).applyAxisAngle(d, r() * 3)
+    const side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).applyAxisAngle(d, (r() - 0.5) * 1.4)
     const n = new THREE.Vector3().crossVectors(side, d)
     if (n.y < 0) n.negate()
-    const w = len * 0.42
+    const w = len * 0.5
     const base = g.p.length / 3
     for (let s = 0; s <= 3; s++) {
       const t = s / 3
-      const c = d.clone().multiplyScalar(len * t).addScaledVector(d, 0)
-      c.y += from - t * t * lean * 0.22 * len
+      const c = from.clone().addScaledVector(d, len * t)
+      c.y -= t * t * lean * 0.16 * len
       for (const e of [-1, 1]) {
-        const nn = n.clone().lerp(c.clone().normalize(), 0.5).normalize()
-        g.v(c.x + side.x * w * e, c.y + side.y * w * e, c.z + side.z * w * e, nn, 0.52 + e * 0.42, t, Math.min(1, t * 0.8 + from), lerp(0.4, 1, t))
+        const nn = n.clone().lerp(new THREE.Vector3(c.x, c.y - 0.45, c.z).normalize(), 0.45).normalize()
+        g.v(c.x + side.x * w * (e * 0.5 + 0.5 - stem) * 2, c.y + side.y * w * (e * 0.5 + 0.5 - stem) * 2, c.z + side.z * w * (e * 0.5 + 0.5 - stem) * 2, nn, e * 0.5 + 0.5, t, Math.min(1, h + t * 0.3), lerp(0.55, 1, t))
       }
     }
     for (let s = 0; s < 3; s++) {
@@ -236,7 +261,7 @@ function deadTwig(seed: number) {
   const r = rng(seed)
   const g = new Geo()
   const stick = (from: THREE.Vector3, dir: THREE.Vector3, len: number, rad: number, depth: number) => {
-    const segs = 4
+    const segs = depth ? 2 : 4
     const p = from.clone()
     const d = dir.clone()
     const base = g.p.length / 3
@@ -267,9 +292,59 @@ function deadTwig(seed: number) {
   return g.build()
 }
 
+/** Too small to need the scan: a dented lump, textured from the same stone. */
+function pebble() {
+  const g = new THREE.IcosahedronGeometry(1, 1)
+  const p = g.getAttribute('position')
+  const v = new THREE.Vector3()
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i)
+    v.multiplyScalar(1 + 0.16 * Math.sin(v.x * 3.1 + 1) * Math.sin(v.z * 2.7) + 0.1 * Math.sin(v.y * 4.3 + v.x * 2))
+    p.setXYZ(i, v.x * 1.1, v.y * 0.7, v.z * 0.85)
+  }
+  g.deleteAttribute('normal')
+  g.deleteAttribute('uv')
+  const smooth = mergeVertices(g, 1e-3)
+  smooth.computeVertexNormals()
+  return smooth
+}
+
+/** Seeds in cell order, eight floats per instance, so each cell is a contiguous range of one buffer. */
+function seeds(perCell: number, cells: number, r: () => number) {
+  const a = new Float32Array(perCell * cells * cells * 8)
+  let k = 0
+  for (let j = 0; j < cells; j++)
+    for (let i = 0; i < cells; i++)
+      for (let n = 0; n < perCell; n++) {
+        a[k++] = (i + r()) / cells
+        a[k++] = (j + r()) / cells
+        for (let c = 0; c < 6; c++) a[k++] = r()
+      }
+  return new THREE.InstancedInterleavedBuffer(a, 8, 1)
+}
+
+const CELLS = 4
+const wrapTo = (v: number, t: number) => ((((v + t / 2) % t) + t) % t) - t / 2
+
+/** Could any wrapped copy of a cell (centre x, z relative to the eye) be on screen? */
+function onScreen(x: number, z: number, tile: number, fx: number, fz: number, half: number) {
+  const s = tile / CELLS
+  const rad = s * 0.71 + 0.5
+  for (const cx of [x, x > 0 ? x - tile : x + tile])
+    for (const cz of [z, z > 0 ? z - tile : z + tile]) {
+      if (Math.abs(cx) > tile / 2 + s / 2 || Math.abs(cz) > tile / 2 + s / 2) continue
+      const d = Math.hypot(cx, cz)
+      if (d - rad > tile / 2) continue
+      if (d < rad + 0.6) return true
+      const off = Math.acos(THREE.MathUtils.clamp((cx * fx + cz * fz) / d, -1, 1))
+      if (off < half + Math.asin(rad / d)) return true
+    }
+  return false
+}
+
 export function Undergrowth({ world }: { world: World }) {
   const q = quality()
-  const group = useMemo(() => {
+  const { group, cull } = useMemo(() => {
     const a2c = q.msaa > 0
     const defines = a2c ? { A2C: 1 } : undefined
     const cut = (map: THREE.Texture, rough = 0.6) => new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: rough, alphaTest: 0.45, alphaToCoverage: a2c })
@@ -280,10 +355,10 @@ export function Undergrowth({ world }: { world: World }) {
       foliage: true,
       ao: 'vLow',
       fReplace: [['#include <map_fragment>', /* glsl */ `
-        { vec3 green = vec3(0.105, 0.135, 0.030), straw = vec3(0.36, 0.27, 0.105), rust = vec3(0.22, 0.12, 0.04);
-          vec3 c = mix(green, straw, smoothstep(0.25, 0.95, vP.y * 0.75 + vP.x * 0.45));
+        { vec3 green = vec3(0.150, 0.170, 0.045), straw = vec3(0.47, 0.36, 0.16), rust = vec3(0.32, 0.17, 0.06);
+          vec3 c = mix(green, straw, smoothstep(0.15, 0.80, vP.y * 0.75 + vP.x * 0.45));
           c = mix(c, rust, smoothstep(0.86, 1.0, vP.y));
-          diffuseColor.rgb = c * mix(0.55, 1.15, vP.x) * (0.8 + 0.4 * vP.z); }`]],
+          diffuseColor.rgb = c * mix(0.75, 1.15, vP.x) * (0.8 + 0.4 * vP.z); }`]],
       through: 'gThrough = diffuseColor.rgb * vec3(1.15, 1.1, 0.7) * vLow;',
     }
     const leafy = (t: number): Partial<PatchOptions> => ({
@@ -295,19 +370,19 @@ export function Undergrowth({ world }: { world: World }) {
 
     const layers: Layer[] = [
       {
-        key: 'grass-near', geo: grassTuft(11, 4, 0.11, 0.0062, 1), tile: 30, density: 17, mat: plain(), size: [0.16, 0.50], hug: 0.6, wind: 0.5, patch: grass,
+        key: 'grass-near', geo: grassTuft(11, 4, 0.11, 0.0062, 1), tile: 30, density: 17, cells: true, mat: plain(), size: [0.16, 0.50], hug: 0.6, wind: 0.5, patch: grass,
         keep: 'keep = smoothstep(0.34, 0.80, s.g + (n2.r - 0.5) * 0.9) * (1.0 - smoothstep(0.30, 0.62, s.r + (n2.g - 0.5) * 0.35)) * (1.0 - 0.55 * s.a) * smoothstep(0.10, 0.34, g) + 0.02 * step(s.r, 0.2);',
       },
       {
-        key: 'grass-far', geo: grassTuft(10, 2, 0.30, 0.013, 2), tile: 96, density: 3.2, mat: plain(), size: [0.22, 0.5], hug: 0.6, wind: 0.5, patch: grass,
+        key: 'grass-far', geo: grassTuft(10, 2, 0.30, 0.013, 2), tile: 96, density: 3.2, cells: true, mat: plain(), size: [0.22, 0.5], hug: 0.6, wind: 0.5, patch: grass,
         keep: 'keep = smoothstep(0.36, 0.80, s.g + (n2.r - 0.5) * 0.9) * (1.0 - smoothstep(0.1, 0.4, s.r)) * (1.0 - 0.55 * s.a) * smoothstep(0.10, 0.34, g) * smoothstep(9.0, 14.0, d);',
       },
       {
-        key: 'reeds', geo: grassTuft(11, 5, 0.17, 0.0042, 3), tile: 80, density: 3, mat: plain(), size: [0.7, 1.55], hug: 0, wind: 0.32, patch: grass,
+        key: 'reeds', geo: grassTuft(10, 4, 0.17, 0.0045, 3), tile: 80, density: 2.6, cells: true, shore: true, mat: plain(), size: [0.7, 1.55], hug: 0, wind: 0.32, patch: grass,
         keep: 'keep = smoothstep(-0.55, -0.12, g) * (1.0 - smoothstep(0.10, 0.30, g)) * smoothstep(0.46, 0.70, n.r + (n2.g - 0.5) * 0.4) * smoothstep(3.0, 5.5, abs(p_.x));',
       },
       {
-        key: 'fallen', geo: fallenLeaf(), tile: 22, density: 34, mat: cut(tex.leaf_fallen, 0.5), size: [0.045, 0.092], hug: 0.95, wind: 0,
+        key: 'fallen', geo: fallenLeaf(), tile: 22, density: 34, cells: true, mat: cut(tex.leaf_fallen, 0.5), size: [0.045, 0.092], hug: 0.95, wind: 0,
         keep: 'keep = (0.35 + 0.65 * smoothstep(0.35, 0.65, n.g)) * mix(1.0, 0.42, s.r) * smoothstep(0.02, 0.12, g) * (0.55 + 0.45 * smoothstep(0.35, 0.6, n2.r));',
         patch: {
           cutout: 1024, ao: 'vLow * 0.9',
@@ -317,47 +392,39 @@ export function Undergrowth({ world }: { world: World }) {
         },
       },
       {
-        key: 'fern', geo: fernRosette(9, 6, 4), tile: 84, density: 0.42, mat: cut(tex.fern, 0.6), size: [0.5, 1.02], hug: 0.35, wind: 0.10, patch: { ...leafy(0.9), cutout: 512 }, shadow: true,
+        key: 'fern', geo: fernRosette(9, 6, 4), tile: 84, density: 0.42, cells: true, mat: cut(tex.fern, 0.9), size: [0.5, 1.02], hug: 0.35, wind: 0.10, patch: { ...leafy(0.45), cutout: 512 }, shadow: true,
         keep: 'keep = smoothstep(0.46, 0.70, n.b * 0.6 + n.r * 0.5) * (1.0 - smoothstep(0.02, 0.2, s.r)) * smoothstep(0.35, 0.8, g);',
       },
       {
-        key: 'sapling-ash', geo: sapling(9, 5), tile: 110, density: 0.045, mat: cut(tex.leaf_ash), size: [0.7, 1.9], hug: 0, wind: 0.06, patch: leafy(1), shadow: true,
+        key: 'sapling-ash', geo: sapling(13, 0.469, [0.26, 0.42], 5), tile: 110, density: 0.045, mat: cut(tex.leaf_ash), size: [0.6, 1.8], hug: 0, wind: 0.06, patch: leafy(1), shadow: true,
         keep: 'keep = smoothstep(0.35, 0.65, n.g) * (1.0 - smoothstep(0.0, 0.05, s.r)) * smoothstep(0.35, 0.8, g);',
       },
       {
-        key: 'sapling-oak', geo: sapling(7, 6), tile: 110, density: 0.035, mat: cut(tex.leaf_oak), size: [0.6, 1.6], hug: 0, wind: 0.05, patch: leafy(1), shadow: true,
+        key: 'sapling-oak', geo: sapling(15, 0.483, [0.2, 0.32], 6), tile: 110, density: 0.035, mat: cut(tex.leaf_oak), size: [0.7, 1.9], hug: 0, wind: 0.05, patch: leafy(1), shadow: true,
         keep: 'keep = smoothstep(0.45, 0.7, n.r) * (1.0 - smoothstep(0.0, 0.05, s.r)) * smoothstep(0.35, 0.8, g);',
       },
       {
         key: 'twigs', geo: deadTwig(8), tile: 34, density: 0.9, mat: new THREE.MeshStandardMaterial({ map: tex.oakbark_c, roughness: 0.9 }), size: [0.25, 1.1], hug: 1, wind: 0,
         keep: 'keep = 0.75 * (1.0 - 0.75 * s.r) * smoothstep(0.02, 0.12, g);',
-        patch: { ao: '0.8', fReplace: [['#include <map_fragment>', 'diffuseColor.rgb *= texture2D(map, vMapUv).rgb * (0.45 + 0.5 * vP.y);']] },
+        patch: { ao: '0.9', fReplace: [['#include <map_fragment>', '{ vec3 b = texture2D(map, vMapUv).rgb; diffuseColor.rgb *= mix(b, vec3(dot(b, vec3(0.33))) * vec3(1.12, 1.0, 0.88), 0.5) * (1.3 + 1.5 * vP.y); }']] },
       },
       {
-        key: 'pebbles', geo: world.rocks[1].clone(), tile: 30, density: 2.2, mat: new THREE.MeshStandardMaterial({ map: tex.rock_c, roughness: 0.8 }), size: [0.012, 0.055], hug: 1, wind: 0,
+        key: 'pebbles', geo: pebble(), tile: 30, density: 2.2, mat: new THREE.MeshStandardMaterial({ map: tex.rock_c, roughness: 0.8 }), size: [0.012, 0.055], hug: 1, wind: 0,
         keep: 'keep = max(smoothstep(0.35, 0.8, s.r) * 0.55, s.b * 0.9) * smoothstep(0.35, 0.7, n2.g + 0.1);',
         patch: { ao: '0.9', fReplace: [['#include <map_fragment>', 'diffuseColor.rgb *= texture2D(map, vW.xz * 3.0 + vW.y * 2.0).rgb * (0.55 + 0.7 * vP.y);']] },
       },
     ]
 
     const group = new THREE.Group()
+    const parts: { m: THREE.Mesh; tile: number; x: number; z: number; shore: boolean }[] = []
     const r = rng(4242)
     for (const l of layers) {
-      const n = Math.round(l.tile * l.tile * l.density * q.scatter)
-      const g = new THREE.InstancedBufferGeometry()
-      g.index = l.geo.index
-      for (const k of ['position', 'normal', 'uv', 'aBlade']) {
-        const a = l.geo.getAttribute(k)
-        if (a) g.setAttribute(k, a)
-      }
+      const grid = l.cells ? CELLS : 1
+      const per = Math.round((l.tile * l.tile * l.density * q.scatter) / (grid * grid))
+      const buf = seeds(per, grid, r)
       const verts = l.geo.getAttribute('position').count
-      if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(verts * 2), 2))
-      if (!g.getAttribute('aBlade')) g.setAttribute('aBlade', new THREE.Float32BufferAttribute(new Float32Array(verts * 3).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
-      const s1 = new Float32Array(n * 4).map(r)
-      const s2 = new Float32Array(n * 4).map(r)
-      g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(s1, 4))
-      g.setAttribute('aSeed2', new THREE.InstancedBufferAttribute(s2, 4))
-      g.instanceCount = n
+      if (!l.geo.getAttribute('uv')) l.geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(verts * 2), 2))
+      if (!l.geo.getAttribute('aBlade')) l.geo.setAttribute('aBlade', new THREE.Float32BufferAttribute(new Float32Array(verts * 3).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
       const po: PatchOptions = {
         key: `under-${l.key}`, defines, ...l.patch,
         vPars: PARS, vNormal: '', vBody: '',
@@ -365,20 +432,41 @@ export function Undergrowth({ world }: { world: World }) {
       }
       // `objectNormal` is consumed before <begin_vertex>, so all placement happens in the normal stage.
       const place = `vec3 transformed;\n${body(l)}`
-      const main: PatchOptions = { ...po, vNormal: place, vReplace: [['#include <begin_vertex>', '']] }
-      const mat = patch(l.mat, main)
-      const m = new THREE.Mesh(g, mat)
-      m.frustumCulled = false
-      m.receiveShadow = true
-      m.layers.set(LAYER.DETAIL)
-      if (l.shadow && q.scatter >= 0.65) {
-        m.castShadow = true
-        m.customDepthMaterial = depthFor({ ...po, vReplace: undefined, vNormal: body(l) }, l.mat.map)
+      const mat = patch(l.mat, { ...po, vNormal: place, vReplace: [['#include <begin_vertex>', '']] })
+      const depth = l.shadow && q.scatter >= 0.65 ? depthFor({ ...po, vReplace: undefined, vNormal: body(l) }, l.mat.map) : null
+      for (let c = 0; c < grid * grid; c++) {
+        const g = new THREE.InstancedBufferGeometry()
+        g.index = l.geo.index
+        for (const k of ['position', 'normal', 'uv', 'aBlade']) g.setAttribute(k, l.geo.getAttribute(k))
+        g.setAttribute('aSeed', new THREE.InterleavedBufferAttribute(buf, 4, c * per * 8))
+        g.setAttribute('aSeed2', new THREE.InterleavedBufferAttribute(buf, 4, c * per * 8 + 4))
+        g.instanceCount = per
+        const m = new THREE.Mesh(g, mat)
+        m.frustumCulled = false
+        m.receiveShadow = true
+        m.layers.set(LAYER.DETAIL)
+        if (depth) {
+          m.castShadow = true
+          m.customDepthMaterial = depth
+        }
+        group.add(m)
+        if (l.cells) parts.push({ m, tile: l.tile, x: ((c % grid) + 0.5) / grid, z: (Math.floor(c / grid) + 0.5) / grid, shore: !!l.shore })
       }
-      group.add(m)
     }
-    return group
+
+    const f = new THREE.Vector3()
+    const cull = (camera: THREE.PerspectiveCamera) => {
+      const e = camera.position
+      camera.getWorldDirection(f)
+      const flat = Math.hypot(f.x, f.z)
+      // Tilting the head widens the slice of ground in view; the margin also keeps shadows of plants just off screen.
+      const half = flat < 0.35 ? Math.PI : Math.atan((Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) / flat) + 0.12
+      const shore = lakeDistance(e.x, e.z) < 48
+      for (const p of parts) p.m.visible = (!p.shore || shore) && onScreen(wrapTo(p.x * p.tile - e.x, p.tile), wrapTo(p.z * p.tile - e.z, p.tile), p.tile, f.x / (flat || 1), f.z / (flat || 1), half)
+    }
+    return { group, cull }
   }, [world, q])
+  useFrame(({ camera }) => cull(camera as THREE.PerspectiveCamera), -3)
 
   return (
     <>

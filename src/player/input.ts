@@ -4,6 +4,8 @@ export const intent = { x: 0, y: 0, run: false, zoom: false, lookX: 0, lookY: 0,
 const keys = new Set<string>()
 const touch = { move: null as null | { id: number; x: number; y: number; dx: number; dy: number }, look: null as null | { id: number; x: number; y: number; moved: number; t: number } }
 let zoomHeld = false
+/** Without pointer lock (refused, or an embedded page) the walker looks around by dragging. */
+let drag = false
 let padUse = false
 export const touchState = touch
 
@@ -27,21 +29,25 @@ export function bindInput(el: HTMLElement, active: () => boolean, onUi: (a: 'pau
   const blur = () => {
     keys.clear()
     zoomHeld = false
+    drag = false
   }
   const mouse = (e: MouseEvent) => {
-    if (document.pointerLockElement !== el || !active()) return
+    if (!active() || (document.pointerLockElement !== el && !drag)) return
     // Some browsers report a wild jump on the first event after locking.
     if (Math.abs(e.movementX) > 350 || Math.abs(e.movementY) > 350) return
-    intent.lookX += e.movementX
-    intent.lookY += e.movementY
+    intent.lookX += e.movementX * (drag ? 1.8 : 1)
+    intent.lookY += e.movementY * (drag ? 1.8 : 1)
   }
   const press = (e: MouseEvent) => {
     if (!active()) return
     if (e.button === 2) zoomHeld = true
-    if (e.button === 0 && document.pointerLockElement === el) intent.use = true
+    if (e.button !== 0) return
+    if (document.pointerLockElement === el) intent.use = true
+    else drag = true
   }
   const release = (e: MouseEvent) => {
     if (e.button === 2) zoomHeld = false
+    if (e.button === 0) drag = false
   }
   const menu = (e: Event) => e.preventDefault()
 

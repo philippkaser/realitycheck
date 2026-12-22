@@ -23,6 +23,7 @@ ol { list-style: none; padding: 0; }
 .stage { position: fixed; inset: 0; animation: open 3.2s ease-out both; touch-action: none; }
 .stage canvas { display: block; outline: none; }
 .stage[data-phase='walking'] { cursor: none; }
+.stage[data-phase='walking'].loose { cursor: grab; }
 .stage[data-phase='paused'] canvas { filter: brightness(0.55) saturate(0.8); }
 @keyframes open { from { opacity: 0; } }
 
